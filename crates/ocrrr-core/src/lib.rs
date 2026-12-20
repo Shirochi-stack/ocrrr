@@ -14,10 +14,10 @@ pub mod progress;
 pub mod settings;
 
 pub use config::{ModelChoice, OutputFormat, PipelineConfig};
-pub use job::{chunk_only, cleanup_only, collect_images, dry_run, run_job, DryRunPlan, Event, Job, JobSummary};
-pub use local::LocalOcr;
+pub use job::{chunk_only, cleanup_only, collect_images, dry_run, run_job, run_job_with, run_job_with_local, ChunkOcr, ChunkText, CloudEngine, DryRunPlan, Event, Job, JobSummary, LocalEngine};
+pub use local::{LocalOcr, ModelStatus};
 pub use ocrrr_models::Language;
 pub use output::{export_epub, CleanupRule};
-pub use settings::{AppSettings, Profile};
+pub use settings::{set_config_dir, AppSettings, Profile};
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
