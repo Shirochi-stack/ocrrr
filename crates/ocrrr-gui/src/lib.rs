@@ -105,22 +105,22 @@ pub fn run_with(opts: GuiOptions) -> eframe::Result<()> {
 fn android_main(app: winit::platform::android::activity::AndroidApp) {
     android_logger::init_once(android_logger::Config::default().with_max_level(log::LevelFilter::Info));
 
-    // The app's private storage holds models and settings. `ModelStore::default_root` honours
-    // OCRRR_MODELS_DIR today.
-    // TODO(integration): once `ocrrr_models::ModelStore::set_default_root` and
-    // `ocrrr_core::settings::set_config_dir` exist, call them with `internal_data_path()` here
-    // instead of (or as well as) the environment variables.
+    // The app's private storage holds models and settings.
     if let Some(dir) = app.internal_data_path() {
         std::env::set_var("OCRRR_MODELS_DIR", dir.join("models"));
         std::env::set_var("OCRRR_CONFIG_DIR", dir.join("config"));
         let _ = std::fs::create_dir_all(dir.join("config"));
+        ocrrr_models::set_default_root(dir.join("models"));
+        ocrrr_core::settings::set_config_dir(dir.join("config"));
+    }
+    // ONNX Runtime ships in the APK (onnxruntime-android AAR); load it by name from the app's lib dir.
+    if let Err(e) = ocrrr_engine::init_runtime(Some(std::path::Path::new("libonnxruntime.so"))) {
+        log::error!("ONNX Runtime could not be loaded: {e}");
     }
     if let Some(dir) = app.external_data_path() {
         std::env::set_var("OCRRR_EXTERNAL_DIR", dir.join("Pictures"));
         std::env::set_var("OCRRR_DEFAULT_OUTPUT", dir.join("ocrrr"));
     }
-    // TODO(integration): `ocrrr_engine::init_runtime(Some("libonnxruntime.so"))` once it exists, so
-    // ONNX Runtime is loaded from the APK's native library directory.
 
     let opts = GuiOptions { persist: true, ..Default::default() };
     let viewport = eframe::egui::ViewportBuilder::default().with_title("ocrrr");

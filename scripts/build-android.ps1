@@ -44,8 +44,10 @@ foreach ($a in $abis) {
 $jni = 'packaging\android\app\src\main\jniLibs'
 if (Test-Path $jni) { Remove-Item -Recurse -Force $jni }
 New-Item -ItemType Directory -Force $jni | Out-Null
-$profile = if ($Debug) { @() } else { @('--release') }
-cargo ndk @ndkArgs -o $jni build @profile -p ocrrr-gui --lib
+$cargoProfile = if ($Debug) { @() } else { @('--release') }
+$cargoArgs = @('ndk') + $ndkArgs + @('-o', $jni, 'build') + $cargoProfile + @('-p', 'ocrrr-gui', '--lib')
+Write-Host "cargo $($cargoArgs -join ' ')"
+& cargo @cargoArgs
 if ($LASTEXITCODE) { throw 'cargo ndk failed' }
 
 Push-Location packaging\android
