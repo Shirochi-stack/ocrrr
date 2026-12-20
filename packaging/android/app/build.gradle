@@ -2,8 +2,8 @@ plugins {
     id 'com.android.application'
 }
 
-// Version comes from the release tag (OCRRR_VERSION=2.0.0, OCRRR_VERSION_CODE=...).
-def ocrrrVersion = System.getenv('OCRRR_VERSION') ?: '2.0.0'
+// Version comes from the release tag (OCRRR_VERSION=2.0.1, OCRRR_VERSION_CODE=...).
+def ocrrrVersion = System.getenv('OCRRR_VERSION') ?: '2.0.1'
 def ocrrrVersionCode = (System.getenv('OCRRR_VERSION_CODE') ?: '1') as int
 
 android {
