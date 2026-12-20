@@ -259,8 +259,7 @@ mod tests {
     fn settings_round_trip_with_profiles() {
         let dir = tempfile::tempdir().unwrap();
         let (sp, kp) = (dir.path().join("a/settings.json"), dir.path().join("a/settings.key"));
-        let mut s = AppSettings::default();
-        s.output_dir = "C:/out".into();
+        let mut s = AppSettings { output_dir: "C:/out".into(), ..AppSettings::default() };
         s.inputs = vec!["a".into(), "b".into()];
         s.dark_mode = true;
         s.add_custom_model("hf:owner/name");

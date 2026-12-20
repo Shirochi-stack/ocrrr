@@ -2495,6 +2495,7 @@ dependencies = [
 name = "ocrrr-core"
 version = "2.0.0"
 dependencies = [
+ "ab_glyph",
  "aes-gcm",
  "anyhow",
  "base64 0.22.1",
