@@ -45,7 +45,7 @@ pub struct Profile {
     pub config: PipelineConfig,
 }
 
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
 pub struct AppSettings {
     pub config: PipelineConfig,
@@ -57,7 +57,23 @@ pub struct AppSettings {
     pub profiles: Vec<Profile>,
     /// API key, encrypted (never stored in plain text).
     pub api_key_encrypted: String,
+    /// Dark theme (the default; the user can switch to light).
     pub dark_mode: bool,
+}
+
+impl Default for AppSettings {
+    fn default() -> Self {
+        Self {
+            config: PipelineConfig::default(),
+            output_dir: String::new(),
+            job_name: String::new(),
+            inputs: Vec::new(),
+            custom_models: Vec::new(),
+            profiles: Vec::new(),
+            api_key_encrypted: String::new(),
+            dark_mode: true,
+        }
+    }
 }
 
 const PREFIX: &str = "v1:";
@@ -290,7 +306,8 @@ mod tests {
             ..AppSettings::default()
         };
         s.inputs = vec!["a".into(), "b".into()];
-        s.dark_mode = true;
+        assert!(s.dark_mode, "dark is the default theme");
+        s.dark_mode = false;
         s.add_custom_model("hf:owner/name");
         s.add_custom_model("hf:owner/name");
         s.config.model = ModelChoice::Custom("owner/name".into());
@@ -314,7 +331,7 @@ mod tests {
         );
         assert_eq!(l.config.model, ModelChoice::Custom("owner/name".into()));
         assert_eq!(l.config.output_format, OutputFormat::Json);
-        assert!(l.dark_mode);
+        assert!(!l.dark_mode);
         let mut l = l;
         l.config.max_workers = 1;
         assert!(l.apply_profile("zeta"));
