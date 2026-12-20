@@ -1,4 +1,4 @@
-//! Live tests with real models and rendered text. Gated by `OCRRR_LIVE=1` (they download about
+﻿//! Live tests with real models and rendered text. Gated by `OCRRR_LIVE=1` (they download about
 //! 110 MB of models into `target/live-models` the first time, using `curl`).
 //!
 //!     $env:OCRRR_LIVE = "1"; cargo test -p ocrrr-engine --test live --release -- --nocapture
@@ -270,3 +270,82 @@ fn detector_page_benchmark() {
         assert!(a.lines.len() >= 20);
     }
 }
+
+fn serif_font() -> FontVec {
+    font(&["georgia.ttf", "times.ttf", "DejaVuSerif.ttf"], "https://github.com/google/fonts/raw/main/ofl/notosans/NotoSans%5Bwdth%2Cwght%5D.ttf")
+}
+
+/// Character error rate of `got` against `want`, ignoring white space.
+fn cer(want: &str, got: &str) -> f64 {
+    let want = squash(want);
+    edit_distance(&want, &squash(got)) as f64 / want.chars().count().max(1) as f64
+}
+
+/// `rows` drawn `size * leading` pixels apart: at 1.0 the descenders of a line meet the ascenders
+/// of the next.
+fn tight_page(font: &FontVec, size: f32, leading: f32, rows: &[&str]) -> RgbImage {
+    let pitch = size * leading;
+    let mut page = RgbImage::from_pixel(1200, (pitch * rows.len() as f32 + 2.0 * size) as u32, Rgb([255; 3]));
+    for (i, r) in rows.iter().enumerate() {
+        draw(&mut page, font, size, 50.0, size + i as f32 * pitch, r, [0; 3]);
+    }
+    page
+}
+
+#[test]
+fn reads_tight_leading_prose_with_and_without_the_detector() {
+    if !live() {
+        return;
+    }
+    let english = [
+        "Chapter One",
+        "The books were stacked high on every shelf,",
+        "and dust drifted through the morning light.",
+        "She opened the oldest volume with care",
+        "and began to read aloud.",
+    ];
+    let korean = [
+        "그날 밤 드루이드는 오래된 숲의 깊은 곳으로",
+        "걸어 들어갔다. 달빛이 나뭇잎 사이로 스며들어",
+        "길을 비추고 있었다. 다음 날 아침이 되자",
+        "숲은 고요해졌다. 바람 소리만 들렸다.",
+    ];
+    // (name, font, size, leading, rows, recognizer): leadings from roomy to overlapping.
+    let serif = serif_font();
+    let kfont = korean_font();
+    #[allow(clippy::type_complexity)]
+    let mut cases: Vec<(String, &FontVec, f32, f32, &[&str], &str)> = Vec::new();
+    for leading in [1.5f32, 1.15, 1.05, 0.95, 0.9] {
+        cases.push((format!("serif en x{leading}"), &serif, 34.0, leading, &english, "english"));
+    }
+    for leading in [1.6f32, 1.3, 1.15, 1.05, 1.0] {
+        cases.push((format!("malgun ko x{leading}"), &kfont, 34.0, leading, &korean, "korean"));
+    }
+    let mut failures = Vec::new();
+    for (name, font, size, leading, rows, lang) in &cases {
+        let img = tight_page(font, *size, *leading, rows);
+        let want = rows.join(" ");
+        for force_detector in [false, true] {
+            let opts = ReadOptions { force_detector, force_line_cut: !force_detector, ..Default::default() };
+            let reader = LocalReader::new(Box::new(recognizer(lang)), Some(detector()), opts);
+            let r = reader.read_image(&img).unwrap();
+            let got = r.lines.iter().map(|l| l.text.as_str()).collect::<Vec<_>>().join(" ");
+            let rate = cer(&want, &got);
+            eprintln!("{name:<20} detector {force_detector:<5} lines {} text page {} CER {rate:.3}\n    {got:?}", r.lines.len(), ocrrr_engine::is_text_page(&img));
+            if rate > 0.10 || r.lines.len() != rows.len() {
+                failures.push(format!("{name} detector={force_detector}: {} lines, CER {rate:.3}: {got:?}", r.lines.len()));
+            }
+        }
+        // Auto mode (what the pipeline runs): whichever path the page takes must read it.
+        let reader = LocalReader::new(Box::new(recognizer(lang)), Some(detector()), ReadOptions::default());
+        let got = reader.read_image(&img).unwrap().lines.iter().map(|l| l.text.clone()).collect::<Vec<_>>().join(" ");
+        let rate = cer(&want, &got);
+        eprintln!("{name:<20} auto CER {rate:.3}");
+        if rate > 0.10 {
+            failures.push(format!("{name} auto: CER {rate:.3}: {got:?}"));
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+
