@@ -20,4 +20,18 @@ ocrrr-cloud.workspace = true
 anyhow.workspace = true
 serde.workspace = true
 serde_json.workspace = true
-# eframe / egui and platform deps are added by the GUI implementation.
+image.workspace = true
+regex.workspace = true
+log.workspace = true
+eframe = { version = "0.38", default-features = false, features = ["glow", "default_fonts"] }
+
+[target.'cfg(not(target_os = "android"))'.dependencies]
+eframe = { version = "0.38", default-features = false, features = ["glow", "default_fonts", "wayland", "x11"] }
+rfd = "0.18"
+opener = "0.9"
+
+[target.'cfg(target_os = "android")'.dependencies]
+eframe = { version = "0.38", default-features = false, features = ["glow", "default_fonts", "android-native-activity"] }
+android_logger = "0.15"
+# same winit as eframe (0.30), for the `AndroidApp` type of `android_main`
+winit = { version = "0.30", default-features = false, features = ["android-native-activity"] }
