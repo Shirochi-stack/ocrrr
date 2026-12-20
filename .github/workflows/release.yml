@@ -193,8 +193,9 @@ jobs:
         run: |
           ks="$RUNNER_TEMP/release.keystore"
           if [ -n "$KS_B64" ]; then
-            printf '%s' "$KS_B64" | base64 -d > "$ks"
-            pw="$KS_PW"; alias="${KS_ALIAS:-ocrrr}"
+            printf '%s' "$KS_B64" | tr -d ' \r\n' | base64 -d > "$ks"
+            pw="$(printf '%s' "$KS_PW" | tr -d '\r\n')"
+            alias="$(printf '%s' "${KS_ALIAS:-ocrrr}" | tr -d '\r\n')"
             echo "OCRRR_RELEASE_KEY=1" >> "$GITHUB_ENV"
           elif [[ "$GITHUB_REF" == refs/tags/* ]]; then
             echo "::error::ANDROID_KEYSTORE_BASE64 secret is missing; refusing to sign a release with a throwaway key"
