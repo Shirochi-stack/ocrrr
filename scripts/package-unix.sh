@@ -20,7 +20,8 @@ NAME="ocrrr-$VERSION-$PLATFORM"
 STAGE="$(mktemp -d)/$NAME"
 mkdir -p "$STAGE" "$OUT"
 
-for exe in ocrrr ocrrr-gui; do
+# Releases ship the GUI only; the CLI (ocrrr-cli) is for source builds.
+for exe in ocrrr-gui; do
   [ -x "$REL/$exe" ] || { echo "missing $REL/$exe" >&2; exit 1; }
   cp "$REL/$exe" "$STAGE/"
 done

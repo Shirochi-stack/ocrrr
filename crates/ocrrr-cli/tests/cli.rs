@@ -2,7 +2,7 @@ use assert_cmd::Command;
 use predicates::prelude::*;
 
 fn ocrrr() -> Command {
-    Command::cargo_bin("ocrrr").unwrap()
+    Command::cargo_bin("ocrrr-cli").unwrap()
 }
 
 #[test]
@@ -11,7 +11,7 @@ fn version_prints_name_and_version() {
         .arg("--version")
         .assert()
         .success()
-        .stdout(predicate::str::starts_with("ocrrr "));
+        .stdout(predicate::str::starts_with("ocrrr-cli "));
 }
 
 #[test]

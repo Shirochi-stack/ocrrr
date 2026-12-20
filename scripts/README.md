@@ -9,7 +9,7 @@ are added on demand with `rustup target add`.
     cargo build --release -p ocrrr-cli -p ocrrr-gui
     cargo test --workspace
 
-Binaries: `target/release/ocrrr[.exe]` (CLI) and `target/release/ocrrr-gui[.exe]` (GUI).
+Binaries: `target/release/ocrrr-cli[.exe]` (CLI) and `target/release/ocrrr-gui[.exe]` (GUI).
 
 ### Linux system packages (Debian/Ubuntu)
 

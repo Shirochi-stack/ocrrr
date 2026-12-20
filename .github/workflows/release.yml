@@ -1,6 +1,6 @@
 name: Release
 
-# Builds ocrrr (CLI) and ocrrr-gui (GUI) for every platform. Pushing a v* tag publishes a GitHub
+# Builds the ocrrr-gui app for every platform (the CLI is source-only). Pushing a v* tag publishes a GitHub
 # release with all artifacts; workflow_dispatch builds everything and only uploads workflow
 # artifacts (no release).
 
@@ -93,7 +93,7 @@ jobs:
         run: echo "RUSTFLAGS=-C link-arg=$(clang --print-resource-dir)/lib/darwin/libclang_rt.osx.a" >> "$GITHUB_ENV"
 
       - name: Build (release)
-        run: cargo build --release --target ${{ matrix.target }} -p ocrrr-cli -p ocrrr-gui
+        run: cargo build --release --target ${{ matrix.target }} -p ocrrr-gui
 
       - name: Package (Windows zip)
         if: runner.os == 'Windows'
@@ -102,7 +102,7 @@ jobs:
           $name = "ocrrr-$env:VERSION-windows-x64"
           $rel = "target/${{ matrix.target }}/release"
           New-Item -ItemType Directory -Force "dist/$name" | Out-Null
-          Copy-Item "$rel/ocrrr.exe", "$rel/ocrrr-gui.exe" "dist/$name/"
+          Copy-Item "$rel/ocrrr-gui.exe" "dist/$name/"
           # ONNX Runtime (and provider) DLLs, if the engine links dynamically on this target.
           Get-ChildItem $rel -Filter *.dll -File | Where-Object Name -ne 'ocrrr_gui.dll' | ForEach-Object { Copy-Item $_.FullName "dist/$name/" }
           Copy-Item README.md, LICENSE "dist/$name/"

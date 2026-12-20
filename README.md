@@ -8,8 +8,8 @@ Hugging Face once, picks the right one for the source language ("Auto"), and run
 [ONNX Runtime](https://onnxruntime.ai/). No account, no API key, no data leaves your machine. Cloud and server
 models (Gemini, GPT, Claude, Grok, Google Cloud Vision, LM Studio, Ollama) are still there when you want them.
 
-Version 2.0.0 is a Rust rewrite: one CLI (`ocrrr`), one native GUI (`ocrrr-gui`, Windows / macOS / Linux / Android),
-no Python and no Qt.
+Version 2.0.0 is a Rust rewrite: one native app (`ocrrr-gui`, Windows / macOS / Linux / Android), no Python and no Qt.
+Releases ship the app only; a command-line tool (`ocrrr-cli`) is in the repo for people who build from source.
 
 ![ocrrr main window, dark theme](docs/screenshots/main-dark.png)
 
@@ -58,8 +58,11 @@ The "Demo Novel" entries in the other windows are the GUI's built-in `--demo` da
 
 ### Command line
 
+The command-line tool is not in the release downloads; build it from source (see
+[Building from source](#building-from-source)).
+
 ```console
-$ ocrrr --list-models
+$ ocrrr-cli --list-models
 Local models (offline, ONNX) in C:\Users\you\AppData\Local\ocrrr\models:
   key                      state           size  name                               languages
   qota                     installed    27.1 MB  Qota-OCR: Korean + Chinese/Japanese/English (27 MB) ko,ja,zh,zh-tw,en
@@ -75,7 +78,7 @@ Text detectors (used for non-prose pages; disable with --no-detector):
 A real run on three test pages (Korean, English, Japanese), model and language chosen automatically:
 
 ```console
-$ ocrrr ./book --output-dir ./out --job-name novel --epub
+$ ocrrr-cli ./book --output-dir ./out --job-name novel --epub
 Found 3 image(s); results -> out/OCR Results/novel
 [0/3]
 -> page-001
@@ -104,10 +107,10 @@ What came out (`page-001.html` body, `page-002.html` body, `page-003.html` body)
 ```
 
 ```console
-$ ocrrr --detect-language page-003.png
+$ ocrrr-cli --detect-language page-003.png
 Detected language: Japanese (score 1.00)
 
-$ ocrrr ./book --dry-run
+$ ocrrr-cli ./book --dry-run
 [DRY RUN MODE] No OCR or API calls will be made.
   page-001.png: 1 chunk(s)
   page-002.png: 1 chunk(s)
@@ -129,8 +132,8 @@ version you download.
 
 | Platform | File | Notes |
 |---|---|---|
-| Windows x64 | `ocrrr-2.0.0-windows-x64.zip` | Unzip anywhere. Contains `ocrrr.exe` (CLI), `ocrrr-gui.exe` (GUI) and any DLLs; keep them together. |
-| macOS Apple Silicon | `ocrrr-2.0.0-macos-arm64.tar.gz` (CLI + GUI binaries), `ocrrr-2.0.0-macos-arm64-app.zip` (`ocrrr.app`) | Unsigned and not notarized, see below. Needs macOS 13.4 or newer. |
+| Windows x64 | `ocrrr-2.0.0-windows-x64.zip` | Unzip anywhere and run `ocrrr-gui.exe`; keep the DLLs next to it. |
+| macOS Apple Silicon | `ocrrr-2.0.0-macos-arm64-app.zip` (`ocrrr.app`), `ocrrr-2.0.0-macos-arm64.tar.gz` (bare `ocrrr-gui` binary) | Unsigned and not notarized, see below. Needs macOS 13.4 or newer. |
 | macOS Intel | `ocrrr-2.0.0-macos-x64.tar.gz`, `ocrrr-2.0.0-macos-x64-app.zip` | Cross-compiled, untested on hardware. Microsoft no longer ships ONNX Runtime for Intel Macs, so local OCR needs `brew install onnxruntime` (or `libonnxruntime.dylib` next to the binary, or `ORT_DYLIB_PATH`); cloud models work without it. |
 | Linux x64 | `ocrrr-2.0.0-linux-x64.tar.gz` | Built on Ubuntu 24.04 (needs glibc 2.38 or newer, e.g. Ubuntu 24.04+, Debian 13, Fedora 39+). Needs runtime libraries, see below. |
 | Android (arm64) | `ocrrr-2.0.0-android-arm64.apk` | Sideload. Updates install in place (from 2.0.1). |
@@ -139,7 +142,7 @@ version you download.
 
 ### Windows
 
-Unzip and run `ocrrr-gui.exe`, or use `ocrrr.exe` from a terminal. Add the folder to `PATH` if you want `ocrrr` everywhere.
+Unzip and run `ocrrr-gui.exe`.
 Windows SmartScreen may warn about an unsigned download; choose "More info", then "Run anyway".
 
 ### macOS
@@ -149,7 +152,7 @@ Gatekeeper will refuse to open them until you remove the quarantine flag:
 
 ```sh
 tar -xzf ocrrr-2.0.0-macos-arm64.tar.gz
-xattr -dr com.apple.quarantine ocrrr-2.0.0-macos-arm64        # CLI and GUI binaries
+xattr -dr com.apple.quarantine ocrrr-2.0.0-macos-arm64        # bare GUI binary
 # or, for the app bundle:
 unzip ocrrr-2.0.0-macos-arm64-app.zip
 xattr -dr com.apple.quarantine ocrrr.app
@@ -161,12 +164,10 @@ open ocrrr.app
 ```sh
 tar -xzf ocrrr-2.0.0-linux-x64.tar.gz
 cd ocrrr-2.0.0-linux-x64
-./ocrrr --help
 ./ocrrr-gui
 ```
 
-The CLI only needs glibc (2.35 or newer, plus any `libonnxruntime*.so` shipped in the archive). The GUI additionally needs
-the usual desktop libraries: GTK 3 (for file dialogs), `libxkbcommon`, and either X11 (`libx11`, `libxcursor`, `libxrandr`,
+Besides glibc 2.38+ (and any `libonnxruntime*.so` shipped in the archive), the app needs the usual desktop libraries: GTK 3 (for file dialogs), `libxkbcommon`, and either X11 (`libx11`, `libxcursor`, `libxrandr`,
 `libxi`) or Wayland, plus an OpenGL/EGL driver (`libegl1`, `libgl1`). On Debian/Ubuntu:
 
 ```sh
@@ -199,7 +200,7 @@ Needs Rust 1.85 or newer (`rust-toolchain.toml` pins the toolchain).
 git clone https://github.com/Shirochi-stack/ocrrr
 cd ocrrr
 cargo build --release -p ocrrr-cli -p ocrrr-gui
-# target/release/ocrrr  and  target/release/ocrrr-gui
+# target/release/ocrrr-cli  and  target/release/ocrrr-gui
 ```
 
 On Linux install the GUI build dependencies first:
@@ -228,12 +229,12 @@ Packaging helpers used by the release workflow: `scripts/package-unix.sh`, `scri
 | `ocrrr-models` | model registry, `Language`, Hugging Face downloads with sha256 and `ready.json` |
 | `ocrrr-cloud` | cloud and server providers |
 | `ocrrr-core` | job pipeline, chunking, output formats, cleanup rules, EPUB, settings, `LocalOcr` |
-| `ocrrr-cli` | the `ocrrr` binary |
+| `ocrrr-cli` | the `ocrrr-cli` binary |
 | `ocrrr-gui` | the `ocrrr-gui` binary (eframe / egui) and the Android library `ocrrr_gui` |
 
 ## Local models
 
-Keys are what you pass to `--model` and what `ocrrr --list-models` prints.
+Keys are what you pass to `--model` and what `ocrrr-cli --list-models` prints.
 
 | Key | Languages | Size | Hugging Face repo |
 |---|---|---|---|
@@ -287,7 +288,7 @@ When the language is `auto` too, ocrrr detects it from the first image of the jo
 5. The result is cached for the job. It is detected again only if the confidence on a later page collapses.
 
 Picking a model yourself (`--model qota`, `--model hf:...`) skips all of this. You can check what ocrrr thinks a page is with
-`ocrrr --detect-language page.png`.
+`ocrrr-cli --detect-language page.png`.
 
 ### Where models are stored
 
@@ -301,14 +302,14 @@ Picking a model yourself (`--model qota`, `--model hf:...`) skips all of this. Y
 Override with the `OCRRR_MODELS_DIR` environment variable or `--models-dir`. Each model gets a folder with a `ready.json`
 written only after all files downloaded and passed their sha256 check, so an interrupted download is retried, never half used.
 Use a mirror with `OCRRR_HF_ENDPOINT`. Models can be installed ahead of time (for offline use) with
-`ocrrr --install-model <key>` or from the GUI's Models window, and removed there too.
+`ocrrr-cli --install-model <key>` or from the GUI's Models window, and removed there too.
 
 ### Custom Hugging Face models
 
 ```sh
-ocrrr ./pages --model hf:someone/their-ppocr-onnx
-ocrrr ./pages --model hf:someone/their-repo/folder/with/model
-ocrrr --install-model hf:someone/their-ppocr-onnx
+ocrrr-cli ./pages --model hf:someone/their-ppocr-onnx
+ocrrr-cli ./pages --model hf:someone/their-repo/folder/with/model
+ocrrr-cli --install-model hf:someone/their-ppocr-onnx
 ```
 
 The repository must contain an ONNX CTC recognizer plus a `dict.txt` (one character per line) or a
@@ -319,22 +320,22 @@ window.
 ## Usage
 
 ```sh
-ocrrr ./screenshots                              # local OCR, language detected
-ocrrr ./raws --lang ko --format txt              # Korean, plain text
-ocrrr ./scans --model gemini-3.1-flash-lite --api-key KEY --epub
-ocrrr ./screenshots --dry-run                    # show the chunk plan only
-ocrrr ./screenshots --chunks-only                # split without OCR
-ocrrr ./screenshots --cleanup-only --replace "\d+" "" --backup
-ocrrr --list-models                              # local and cloud models
-ocrrr --install-model ppocrv5-korean             # download a model now
-ocrrr --detect-language page.png                 # print the detected language
+ocrrr-cli ./screenshots                              # local OCR, language detected
+ocrrr-cli ./raws --lang ko --format txt              # Korean, plain text
+ocrrr-cli ./scans --model gemini-3.1-flash-lite --api-key KEY --epub
+ocrrr-cli ./screenshots --dry-run                    # show the chunk plan only
+ocrrr-cli ./screenshots --chunks-only                # split without OCR
+ocrrr-cli ./screenshots --cleanup-only --replace "\d+" "" --backup
+ocrrr-cli --list-models                              # local and cloud models
+ocrrr-cli --install-model ppocrv5-korean             # download a model now
+ocrrr-cli --detect-language page.png                 # print the detected language
 ```
 
 Inputs are image files or folders (not searched recursively). Supported extensions: png, jpg, jpeg, webp, gif, bmp.
 
 ### CLI reference
 
-Run `ocrrr --help` for the authoritative text.
+Run `ocrrr-cli --help` for the authoritative text.
 
 | Option | Description | Default |
 |---|---|---|
@@ -399,7 +400,7 @@ arguments, `130` interrupted with Ctrl-C (progress is saved; run again to resume
 
 ### Cloud providers
 
-Pass a cloud model id to `--model` (see `ocrrr --list-models` for the built-in list; any id the provider accepts works):
+Pass a cloud model id to `--model` (see `ocrrr-cli --list-models` for the built-in list; any id the provider accepts works):
 
 | Provider | Examples | Credentials |
 |---|---|---|
@@ -423,7 +424,7 @@ environment.
 
 - The Python app (`gui.py`, `ocr_pipeline.py`, PyInstaller `.exe`) and its Qt6 GUI are gone from the tree; version 1.x
   stays in git history (tag or browse commits before the rewrite).
-- `python ocr_pipeline.py ...` becomes `ocrrr ...`. The flags you used keep their names (`--api-key`, `--model`, `--format`,
+- `python ocr_pipeline.py ...` becomes `ocrrr-cli ...`. The flags you used keep their names (`--api-key`, `--model`, `--format`,
   `--dry-run`, `--chunks-only`, `--use-chunks`, `--epub`, `--cut-dedupe`, `--replace`, `--cleanup-only`, ...), and the output layout
   (`OCR Results/<job>/`, `progress.json`) is unchanged, so existing jobs resume.
 - **The default changed**: with no `--model`, 2.0 now OCRs locally and offline instead of calling Gemini. To keep using a

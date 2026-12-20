@@ -6,7 +6,7 @@ edition.workspace = true
 license.workspace = true
 
 [[bin]]
-name = "ocrrr"
+name = "ocrrr-cli"
 path = "src/main.rs"
 
 [dependencies]

@@ -53,15 +53,15 @@ EXIT STATUS
     130  interrupted with Ctrl-C (progress is saved; run again to resume)
 
 EXAMPLES
-    ocrrr ./screenshots                              local OCR, language detected
-    ocrrr ./raws --lang ko --format txt              Korean, plain text
-    ocrrr ./scans --model gemini-3.1-flash-lite --api-key KEY --epub
-    ocrrr ./screenshots --dry-run                    show the chunk plan only
-    ocrrr ./screenshots --chunks-only                split without OCR
-    ocrrr ./screenshots --cleanup-only --replace \"\\d+\" \"\" --backup
-    ocrrr --list-models                              local + cloud models
-    ocrrr --install-model ppocrv5-korean             download a model now
-    ocrrr --detect-language page.png                 print the detected language";
+    ocrrr-cli ./screenshots                              local OCR, language detected
+    ocrrr-cli ./raws --lang ko --format txt              Korean, plain text
+    ocrrr-cli ./scans --model gemini-3.1-flash-lite --api-key KEY --epub
+    ocrrr-cli ./screenshots --dry-run                    show the chunk plan only
+    ocrrr-cli ./screenshots --chunks-only                split without OCR
+    ocrrr-cli ./screenshots --cleanup-only --replace \"\\d+\" \"\" --backup
+    ocrrr-cli --list-models                              local + cloud models
+    ocrrr-cli --install-model ppocrv5-korean             download a model now
+    ocrrr-cli --detect-language page.png                 print the detected language";
 
 /// Source language codes accepted by `--lang`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
@@ -160,7 +160,7 @@ fn value_name<T: ValueEnum>(v: T) -> String {
 
 #[derive(Debug, Parser)]
 #[command(
-    name = "ocrrr",
+    name = "ocrrr-cli",
     version = ocrrr_core::VERSION,
     about = ABOUT,
     long_about = LONG_ABOUT,
