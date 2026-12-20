@@ -35,8 +35,7 @@ fn setup(images: &[(&str, u32, u32)]) -> Setup {
 }
 
 fn job(s: &Setup, f: impl FnOnce(&mut PipelineConfig)) -> Job {
-    let mut config = PipelineConfig::default();
-    config.api_call_delay_seconds = 0.0;
+    let mut config = PipelineConfig { api_call_delay_seconds: 0.0, ..PipelineConfig::default() };
     f(&mut config);
     Job { inputs: vec![s.input.clone()], output_dir: s.output.clone(), job_name: String::new(), config }
 }

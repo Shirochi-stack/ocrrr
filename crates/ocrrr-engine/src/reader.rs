@@ -97,8 +97,9 @@ pub fn flatten(image: &RgbImage) -> RgbImage {
 /// Text of the boxes of one line, left to right: a space between boxes, none for CJK.
 ///
 /// Boxes are already grown by the unclip step (about 0.3 of the line height on each side), so two
-/// boxes whose true gap is a word space touch or nearly overlap. A space is therefore added unless
-/// the boxes overlap by more than about 0.3 of the line height (a word the detector split).
+/// boxes whose true gap is a word space touch or overlap (measured up to 0.45 of the line height
+/// next to a short word such as "is" or "a"). A space is therefore added unless the boxes overlap
+/// by more than 0.6 of the line height (a word the detector split).
 fn join_boxes(parts: &[(String, f32, f32)], line_height: f32) -> String {
     // (text, left, right) in order
     let mut out = String::new();
@@ -107,7 +108,7 @@ fn join_boxes(parts: &[(String, f32, f32)], line_height: f32) -> String {
         if i > 0 {
             let gap = left - prev_right;
             let cjk = out.chars().last().is_some_and(is_cjk) || text.chars().next().is_some_and(is_cjk);
-            if gap > -0.3 * line_height && !cjk && !out.ends_with(' ') && !text.starts_with(' ') {
+            if gap > -0.6 * line_height && !cjk && !out.ends_with(' ') && !text.starts_with(' ') {
                 out.push(' ');
             }
         }
@@ -292,7 +293,8 @@ mod tests {
         let p = |t: &str, l: f32, r: f32| (t.to_string(), l, r);
         assert_eq!(join_boxes(&[p("Hello", 0.0, 50.0), p("world", 60.0, 110.0)], 20.0), "Hello world");
         assert_eq!(join_boxes(&[p("Hello", 0.0, 50.0), p("world", 52.0, 110.0)], 20.0), "Hello world");
-        assert_eq!(join_boxes(&[p("Hel", 0.0, 50.0), p("lo", 40.0, 110.0)], 20.0), "Hello");
+        assert_eq!(join_boxes(&[p("Hel", 0.0, 50.0), p("lo", 36.0, 110.0)], 20.0), "Hello");
+        assert_eq!(join_boxes(&[p("is", 0.0, 50.0), p("a", 40.0, 110.0)], 20.0), "is a", "overlap of a word gap next to a short word");
         assert_eq!(join_boxes(&[p("日本", 0.0, 50.0), p("語", 70.0, 110.0)], 20.0), "日本語");
     }
 }

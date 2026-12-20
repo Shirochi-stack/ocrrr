@@ -19,9 +19,15 @@
 //!    text is checked for the scripts it hints at (the Chinese model reads some Cyrillic, for
 //!    example); the models for those languages are installed and probed too, and the best
 //!    overall wins.
+//!    Likewise when the winner reads only Latin letters (or nothing) with a mean below
+//!    [`CONFIDENT_SCORE`]: a Latin model reads Cyrillic, Greek, Thai ... as plausible-looking junk
+//!    with 0.8. Then the script models (Cyrillic, Greek, Arabic, Thai, Devanagari, Tamil,
+//!    Telugu; about 8 MB each, installed on first use) are tried one by one until one reads the
+//!    lines with a mean of [`CONFIDENT_SCORE`] or more, its text actually is in its script, and it
+//!    beats the winner by [`SCRIPT_MARGIN`]. Clean Latin / CJK pages (0.95+) never pay for this.
 //! 5. The result is cached for the job (`LocalOcr` lives as long as the job): later images reuse
 //!    it with no probe cost. It is detected again only when a page read with the chosen model
-//!    scores far below the score that detection saw (`scores collapse`), which happens when the
+//!    scores far below the score that detection saw (`scores drop`), which happens when the
 //!    batch changes language.
 
 use std::collections::HashMap;
@@ -42,6 +48,15 @@ use crate::job::Event;
 pub const PROBE_LINES: usize = 8;
 /// Below this mean score a probe is considered unsure.
 pub const WEAK_SCORE: f32 = 0.6;
+/// A probe reading plain Latin letters below this mean score may really be looking at another
+/// script that its alphabet only mimics (Cyrillic read as "BbIcTpaa"), so the script models are
+/// probed too. Scripts the models read well score 0.93 or more; mimicked text scores 0.8.
+pub const CONFIDENT_SCORE: f32 = 0.9;
+/// A script model must beat the stage-one winner by this much to take over.
+pub const SCRIPT_MARGIN: f32 = 0.05;
+/// Languages with their own script model, in the order they are tried (early exit on a hit).
+const SCRIPT_LANGUAGES: [Language; 7] =
+    [Language::Cyrillic, Language::Greek, Language::Arabic, Language::Thai, Language::Devanagari, Language::Tamil, Language::Telugu];
 
 /// A model of the registry and whether it is installed (for the GUI / CLI).
 #[derive(Debug, Clone)]
@@ -375,12 +390,36 @@ impl LocalOcr {
                 }
             }
         }
+        let best = outcomes.iter().max_by(|a, b| a.mean_score.total_cmp(&b.mean_score)).cloned().expect("non-empty");
+        if best.mean_score < CONFIDENT_SCORE && is_latin_or_empty(&best.text) {
+            for lang in SCRIPT_LANGUAGES {
+                let Some(spec) = auto_model(lang) else { continue };
+                if outcomes.iter().any(|o| o.key == spec.key) {
+                    continue;
+                }
+                if let Some(o) = self.run_probe(spec, crops, events) {
+                    let own_script = detect_script_language(&o.text) == Some(lang);
+                    let wins = o.mean_score >= CONFIDENT_SCORE && o.mean_score >= best.mean_score + SCRIPT_MARGIN;
+                    if own_script && wins {
+                        outcomes.push(o);
+                        break;
+                    }
+                }
+            }
+        }
         Ok(outcomes)
     }
 }
 
+/// True when `text` has no recognizable script or only Latin letters.
+fn is_latin_or_empty(text: &str) -> bool {
+    matches!(detect_script_language(text), None | Some(Language::Latin) | Some(Language::English))
+}
+
+/// A page read below this score (the detection's score minus a margin) triggers a new detection.
+/// Text in another script read by the wrong model still scores about 0.8, so the margin is small.
 fn collapse_threshold(baseline: f32) -> f32 {
-    (baseline * 0.5).max(0.25)
+    (baseline - 0.12).max(0.25)
 }
 
 /// What one probe recognizer made of the sampled lines.
@@ -462,8 +501,17 @@ mod tests {
 
     #[test]
     fn collapse_threshold_has_floor() {
-        assert!((collapse_threshold(0.95) - 0.475).abs() < 1e-6);
+        assert!((collapse_threshold(0.95) - 0.83).abs() < 1e-6);
         assert!((collapse_threshold(0.3) - 0.25).abs() < 1e-6);
+    }
+
+    #[test]
+    fn latin_or_empty_gate_for_script_probes() {
+        assert!(is_latin_or_empty(""));
+        assert!(is_latin_or_empty("BbIcTpaa KopwuHeBaa"));
+        assert!(is_latin_or_empty("café"));
+        assert!(!is_latin_or_empty("Быстрая коричневая лиса"));
+        assert!(!is_latin_or_empty("안녕하세요 여러분"));
     }
 
     #[test]

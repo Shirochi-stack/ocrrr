@@ -417,8 +417,7 @@ mod tests {
 
     #[test]
     fn smart_disabled_uses_overlap() {
-        let mut cfg = PipelineConfig::default();
-        cfg.smart_line_chunking = false;
+        let cfg = PipelineConfig { smart_line_chunking: false, ..PipelineConfig::default() };
         let img = page(300, 3000, &lines(3000, 50));
         let r = chunk_ranges(&img, &cfg);
         assert_eq!(r[0], (0, 1200));
@@ -427,8 +426,7 @@ mod tests {
 
     #[test]
     fn blank_chunks_are_skipped_and_numbering_keeps_gaps() {
-        let mut cfg = PipelineConfig::default();
-        cfg.smart_line_chunking = false;
+        let cfg = PipelineConfig { smart_line_chunking: false, ..PipelineConfig::default() };
         // text only in the first 200 rows and the last 200 rows
         let img = page(300, 3600, &[(10, 30), (3500, 3520)]);
         let (chunks, skipped) = split_image(&img, &cfg);
