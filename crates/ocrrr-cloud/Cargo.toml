@@ -1,4 +1,4 @@
-[package]
+﻿[package]
 name = "ocrrr-cloud"
 description = "Cloud / server vision-LLM OCR providers for ocrrr (Gemini, OpenAI-compatible, Claude, Grok, Google Cloud Vision, LM Studio, Ollama)"
 version.workspace = true
@@ -6,10 +6,19 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
-anyhow.workspace = true
 thiserror.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 base64.workspace = true
 log.workspace = true
-# HTTP client (blocking, rustls, streaming) is added by the implementation.
+regex.workspace = true
+sha2.workspace = true
+# Blocking HTTP with rustls (pure Rust TLS: builds for Android/iOS, no OpenSSL).
+ureq = { version = "3.6", default-features = false, features = ["rustls-no-provider", "rustls-webpki-roots", "json", "gzip"] }
+# ring crypto provider (no C toolchain / cmake needed, unlike aws-lc) installed at first request.
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+# Service-account JWT (RS256) signing for Google Cloud Vision.
+rsa = { version = "0.9", features = ["sha2"] }
+
+[dev-dependencies]
+rand = "0.8"
