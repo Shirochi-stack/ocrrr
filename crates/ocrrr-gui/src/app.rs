@@ -910,7 +910,15 @@ impl eframe::App for OcrrrApp {
         self.update_ui(ui);
     }
 
+    #[cfg(not(target_os = "ios"))]
     fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
+        self.stop_job();
+        self.save_now();
+    }
+
+    // iOS uses the wgpu backend: no GL context is passed.
+    #[cfg(target_os = "ios")]
+    fn on_exit(&mut self) {
         self.stop_job();
         self.save_now();
     }
