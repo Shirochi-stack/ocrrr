@@ -6,12 +6,21 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
-anyhow.workspace = true
 thiserror.workspace = true
 image.workspace = true
 regex.workspace = true
-serde.workspace = true
 serde_json.workspace = true
 log.workspace = true
-# ort (ONNX Runtime) is added by the engine implementation, gated per target
-# (download-binaries on desktop, load-dynamic on Android / iOS).
+
+# ONNX Runtime (ort 2.0 release candidate, pinned). Desktop targets that pyke ships binaries for
+# (windows x64/arm64, linux x64/arm64, macOS arm64) download them at build time and link them in
+# (copy-dylibs puts the shared library next to the executables). Android, iOS and Intel macOS
+# (no prebuilt binary) load the runtime dynamically; see `init_runtime`.
+[target.'cfg(not(any(target_os = "android", target_os = "ios", all(target_os = "macos", target_arch = "x86_64"))))'.dependencies]
+ort = { version = "=2.0.0-rc.15", default-features = false, features = ["std", "download-binaries", "tls-native", "copy-dylibs", "api-24"] }
+
+[target.'cfg(any(target_os = "android", target_os = "ios", all(target_os = "macos", target_arch = "x86_64")))'.dependencies]
+ort = { version = "=2.0.0-rc.15", default-features = false, features = ["std", "load-dynamic", "api-24"] }
+
+[dev-dependencies]
+ab_glyph = "0.2"

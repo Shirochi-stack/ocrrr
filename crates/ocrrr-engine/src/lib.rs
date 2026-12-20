@@ -16,6 +16,7 @@ pub mod page;
 pub mod paragraphs;
 pub mod reader;
 pub mod recognizer;
+mod runtime;
 
 pub use detector::{DbDetector, DetectorOptions, TextBox};
 pub use page::{bands, cut_lines, is_text_page, Line};
@@ -36,16 +37,74 @@ pub enum EngineError {
 
 pub type Result<T> = std::result::Result<T, EngineError>;
 
+impl From<ort::Error> for EngineError {
+    fn from(e: ort::Error) -> Self {
+        EngineError::Model(e.to_string())
+    }
+}
+
+/// Point the engine at an ONNX Runtime shared library (`libonnxruntime.so` /
+/// `onnxruntime.dll` / `libonnxruntime.dylib`) and start the runtime.
+///
+/// * Desktop targets with prebuilt binaries (Windows, Linux, macOS arm64) link ONNX Runtime in:
+///   this is a no-op there and `dylib` is ignored.
+/// * Android, iOS and Intel macOS load the library at run time. `dylib = None` uses the
+///   `ORT_DYLIB_PATH` environment variable, else the platform default (`libonnxruntime.so` on
+///   Android, found in the app's native library directory when the onnxruntime-android AAR is
+///   packaged).
+///
+/// Call once before the first model is loaded. Calling again after success is a no-op. If it is
+/// never called, the first model load starts the runtime with the defaults.
+pub fn init_runtime(dylib: Option<&std::path::Path>) -> Result<()> {
+    runtime::init(dylib)
+}
+
 /// The character list for a CTC model from a PaddleOCR `dict.txt` / `keys.txt`:
 /// `["blank"] + lines + [" "]` (index 0 is the CTC blank, a space comes last).
 pub fn characters_from_dict(text: &str) -> Vec<String> {
-    let _ = text;
-    todo!("characters_from_dict")
+    let text = text.strip_prefix('\u{feff}').unwrap_or(text);
+    let mut out = vec!["blank".to_string()];
+    out.extend(text.lines().map(|l| l.trim_end_matches(['\r', '\n']).to_string()));
+    out.push(" ".to_string());
+    out
 }
 
 /// The character list from a Hugging Face `preprocessor_config.json` with a `character_list`
 /// array (Qota-OCR style): used as is, with a trailing `" "` added if missing.
 pub fn characters_from_preprocessor_config(json: &str) -> Result<Vec<String>> {
-    let _ = json;
-    todo!("characters_from_preprocessor_config")
+    let value: serde_json::Value = serde_json::from_str(json)
+        .map_err(|e| EngineError::Model(format!("preprocessor_config.json is not valid JSON: {e}")))?;
+    let mut list: Vec<String> = value
+        .get("character_list")
+        .and_then(|v| v.as_array())
+        .map(|a| a.iter().filter_map(|v| v.as_str().map(str::to_string)).collect())
+        .unwrap_or_default();
+    if list.len() < 3 {
+        return Err(EngineError::Model("the model has no character list".into()));
+    }
+    if list.last().map(String::as_str) != Some(" ") {
+        list.push(" ".to_string());
+    }
+    Ok(list)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn dict_gets_blank_and_space() {
+        let c = characters_from_dict("a\r\nb\n \nc\n");
+        assert_eq!(c, vec!["blank", "a", "b", " ", "c", " "]);
+    }
+
+    #[test]
+    fn preprocessor_config_list() {
+        let c = characters_from_preprocessor_config(r#"{"character_list":["blank","a","b"]}"#).unwrap();
+        assert_eq!(c, vec!["blank", "a", "b", " "]);
+        let c = characters_from_preprocessor_config(r#"{"character_list":["blank","a"," "]}"#).unwrap();
+        assert_eq!(c.len(), 3);
+        assert!(characters_from_preprocessor_config(r#"{"x":1}"#).is_err());
+        assert!(characters_from_preprocessor_config("nope").is_err());
+    }
 }
