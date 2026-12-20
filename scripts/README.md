@@ -51,8 +51,8 @@ can be overridden with `OCRRR_ORT_VERSION` - it must match the ABI of the `ort` 
 `ocrrr-engine`.
 
 Signing: without `OCRRR_KEYSTORE` the release APK is signed with the auto-generated Android debug
-key. CI generates a throwaway keystore per run. Neither is a store signature; the APK is for
-sideloading only.
+key. Release CI signs with the permanent ocrrr key from repository secrets (tag builds fail without
+it, and check the certificate fingerprint). The APK is for sideloading; it is not a store build.
 
 ## iOS (best effort)
 

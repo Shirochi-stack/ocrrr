@@ -133,7 +133,7 @@ version you download.
 | macOS Apple Silicon | `ocrrr-2.0.0-macos-arm64.tar.gz` (CLI + GUI binaries), `ocrrr-2.0.0-macos-arm64-app.zip` (`ocrrr.app`) | Unsigned and not notarized, see below. Needs macOS 13.4 or newer. |
 | macOS Intel | `ocrrr-2.0.0-macos-x64.tar.gz`, `ocrrr-2.0.0-macos-x64-app.zip` | Cross-compiled, untested on hardware. Microsoft no longer ships ONNX Runtime for Intel Macs, so local OCR needs `brew install onnxruntime` (or `libonnxruntime.dylib` next to the binary, or `ORT_DYLIB_PATH`); cloud models work without it. |
 | Linux x64 | `ocrrr-2.0.0-linux-x64.tar.gz` | Built on Ubuntu 24.04 (needs glibc 2.38 or newer, e.g. Ubuntu 24.04+, Debian 13, Fedora 39+). Needs runtime libraries, see below. |
-| Android (arm64) | `ocrrr-2.0.0-android-arm64.apk` | Sideload. Not store-signed. |
+| Android (arm64) | `ocrrr-2.0.0-android-arm64.apk` | Sideload. Updates install in place (from 2.0.1). |
 | Android (x86_64, emulator) | `ocrrr-2.0.0-android-x86_64.apk` | For emulators; optional in CI. |
 | iOS | `ocrrr-2.0.0-ios-arm64-unsigned.ipa` (best effort) | Not a usable app, see below. |
 
@@ -177,9 +177,10 @@ sudo apt install libgtk-3-0 libxkbcommon0 libx11-6 libxcursor1 libxrandr2 libxi6
 
 ![ocrrr on Android](docs/screenshots/android.png)
 
-Download the APK, allow "Install unknown apps" for your browser or file manager, and open it. The APK is signed with a
-throwaway key generated for each CI run: it is **not** a Play Store signature, and because the key differs between
-releases, updating in place over an older release requires uninstalling the old one first. The app bundles ONNX Runtime
+Download the APK, allow "Install unknown apps" for your browser or file manager, and open it. From 2.0.1 on, every
+release is signed with the same ocrrr key, so a new APK installs over the old one and keeps your settings and models.
+2.0.0 was signed with a one-off key: if you have 2.0.0 installed, uninstall it once before installing a newer release.
+It is not a Play Store build. The app bundles ONNX Runtime
 (`onnxruntime-android`) and downloads models into its private storage on first use. Output goes to the app's own folder
 under `Pictures/ocrrr`.
 
@@ -213,7 +214,8 @@ scripts\build-android.ps1 -Abi both -Debug
 ```
 
 The APK is signed with the debug keystore unless `OCRRR_KEYSTORE` (and `OCRRR_KEYSTORE_PASSWORD`, `OCRRR_KEY_ALIAS`,
-`OCRRR_KEY_PASSWORD`) are set. The Gradle project is in `packaging/android`.
+`OCRRR_KEY_PASSWORD`) are set; a debug-signed APK cannot update a released install. Release CI signs with the permanent
+key from the `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD` and `ANDROID_KEY_ALIAS` repository secrets. The Gradle project is in `packaging/android`.
 
 Packaging helpers used by the release workflow: `scripts/package-unix.sh`, `scripts/package-macos.sh`,
 `scripts/package-ios.sh`.

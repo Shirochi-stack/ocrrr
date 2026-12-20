@@ -182,19 +182,33 @@ jobs:
           cargo ndk -t ${{ matrix.abi }} -o packaging/android/app/src/main/jniLibs \
             build --release -p ocrrr-gui --lib
 
-      # Throwaway key generated for this run only. Users sideload the APK; this is NOT a Play
-      # Store / release signature and a different key is used for every release, so updating
-      # in place over a previous release requires uninstalling first.
-      - name: Generate CI signing key
+      # Permanent release key (repo secrets), so each release installs over the previous one.
+      # Tag builds refuse to run without it; branch dry runs without the secret (forks) fall
+      # back to a throwaway key.
+      - name: Set up signing key
+        env:
+          KS_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KS_PW: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KS_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
         run: |
-          pw="$(openssl rand -hex 16)"
+          ks="$RUNNER_TEMP/release.keystore"
+          if [ -n "$KS_B64" ]; then
+            printf '%s' "$KS_B64" | base64 -d > "$ks"
+            pw="$KS_PW"; alias="${KS_ALIAS:-ocrrr}"
+            echo "OCRRR_RELEASE_KEY=1" >> "$GITHUB_ENV"
+          elif [[ "$GITHUB_REF" == refs/tags/* ]]; then
+            echo "::error::ANDROID_KEYSTORE_BASE64 secret is missing; refusing to sign a release with a throwaway key"
+            exit 1
+          else
+            echo "::warning::No release key secret: signing with a throwaway key (dry run only)"
+            pw="$(openssl rand -hex 16)"; alias=ocrrr
+            keytool -genkeypair -keystore "$ks" -alias ocrrr -keyalg RSA -keysize 2048 \
+              -validity 10000 -storepass "$pw" -keypass "$pw" -dname "CN=ocrrr throwaway"
+          fi
           echo "::add-mask::$pw"
-          keytool -genkeypair -v -keystore "$RUNNER_TEMP/ci.keystore" -alias ocrrr \
-            -keyalg RSA -keysize 2048 -validity 10000 \
-            -storepass "$pw" -keypass "$pw" -dname "CN=ocrrr CI, O=ocrrr"
-          echo "OCRRR_KEYSTORE=$RUNNER_TEMP/ci.keystore" >> "$GITHUB_ENV"
+          echo "OCRRR_KEYSTORE=$ks" >> "$GITHUB_ENV"
           echo "OCRRR_KEYSTORE_PASSWORD=$pw" >> "$GITHUB_ENV"
-          echo "OCRRR_KEY_ALIAS=ocrrr" >> "$GITHUB_ENV"
+          echo "OCRRR_KEY_ALIAS=$alias" >> "$GITHUB_ENV"
           echo "OCRRR_KEY_PASSWORD=$pw" >> "$GITHUB_ENV"
 
       - uses: gradle/actions/setup-gradle@v4
@@ -202,6 +216,18 @@ jobs:
       - name: Gradle assembleRelease
         working-directory: packaging/android
         run: ./gradlew --no-daemon assembleRelease
+
+      - name: Check APK signer
+        run: |
+          apk=packaging/android/app/build/outputs/apk/release/app-release.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs "$apk" | tee certs.txt
+          if [[ "$GITHUB_REF" == refs/tags/* || -n "$OCRRR_RELEASE_KEY" ]]; then
+            grep -qi "SHA-256 digest: $RELEASE_CERT_SHA256" certs.txt \
+              || { echo "::error::APK is not signed with the ocrrr release key"; exit 1; }
+          fi
+        env:
+          # Fingerprint of the permanent release certificate (CN=ocrrr, O=Shirochi-stack).
+          RELEASE_CERT_SHA256: 2e6e4ac180c6ae80c64453a6daa215d2a65c272cc0808cfb8b08db7b20c17729
 
       - name: Name the APK
         run: |

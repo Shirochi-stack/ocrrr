@@ -24,9 +24,10 @@ android {
         }
     }
 
-    // NOT a store signature. CI generates a throwaway keystore (see release.yml) and passes it in
-    // via OCRRR_KEYSTORE / OCRRR_KEYSTORE_PASSWORD / OCRRR_KEY_ALIAS / OCRRR_KEY_PASSWORD. Without
-    // them, release builds fall back to the auto-generated debug keystore.
+    // Release CI signs with the permanent ocrrr key (GitHub secrets, see release.yml) passed in
+    // via OCRRR_KEYSTORE / OCRRR_KEYSTORE_PASSWORD / OCRRR_KEY_ALIAS / OCRRR_KEY_PASSWORD, so each
+    // release installs over the last. Without them, local builds use the debug keystore (such an
+    // APK cannot update a released install, and vice versa).
     signingConfigs {
         ci {
             def ks = System.getenv('OCRRR_KEYSTORE')
