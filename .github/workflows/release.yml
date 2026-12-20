@@ -7,6 +7,8 @@ name: Release
 on:
   push:
     tags: ["v*"]
+    # build-only dry runs of the whole matrix (no release is published)
+    branches: ["release-check/**"]
   workflow_dispatch:
 
 permissions:
