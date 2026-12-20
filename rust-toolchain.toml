@@ -1,0 +1,7 @@
+# CI and local builds use current stable (the GitHub runners always have it).
+# Cross-compile targets are intentionally not listed here: rustup would download all of them on
+# every machine. CI adds the targets it needs per job; see scripts/README.md for local ones.
+[toolchain]
+channel = "stable"
+components = ["clippy", "rustfmt"]
+profile = "minimal"

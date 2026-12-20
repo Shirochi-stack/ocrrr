@@ -1,0 +1,265 @@
+name: Release
+
+# Builds ocrrr (CLI) and ocrrr-gui (GUI) for every platform. Pushing a v* tag publishes a GitHub
+# release with all artifacts; workflow_dispatch builds everything and only uploads workflow
+# artifacts (no release).
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  NDK_VERSION: "28.2.13676358"
+
+jobs:
+  meta:
+    name: Resolve version
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+      version_code: ${{ steps.v.outputs.version_code }}
+    steps:
+      - id: v
+        shell: bash
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            version="${GITHUB_REF_NAME#v}"
+          else
+            version="dev-${GITHUB_SHA::7}"
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "version_code=$GITHUB_RUN_NUMBER" >> "$GITHUB_OUTPUT"
+
+  desktop:
+    name: ${{ matrix.name }}
+    needs: meta
+    runs-on: ${{ matrix.os }}
+    continue-on-error: ${{ matrix.optional || false }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: windows-x64
+            os: windows-latest
+            target: x86_64-pc-windows-msvc
+          - name: linux-x64
+            os: ubuntu-22.04 # older glibc for wider compatibility
+            target: x86_64-unknown-linux-gnu
+          - name: macos-arm64
+            os: macos-14
+            target: aarch64-apple-darwin
+          # Cross-compiled from the arm64 runner (the macos-13 Intel runner is retired). The binary
+          # cannot be run here. Optional: ONNX Runtime may not ship prebuilt x86_64 macOS binaries.
+          - name: macos-x64
+            os: macos-14
+            target: x86_64-apple-darwin
+            optional: true
+    env:
+      VERSION: ${{ needs.meta.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Linux GUI dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            pkg-config libssl-dev libgtk-3-dev libxkbcommon-dev libwayland-dev \
+            libxcb-render0-dev libxcb-shape0-dev libxcb-xfixes0-dev libxcb-xkb-dev \
+            libx11-dev libxi-dev libxcursor-dev libxrandr-dev libegl1-mesa-dev libgl1-mesa-dev
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: release-${{ matrix.target }}
+
+      - name: Build (release)
+        run: cargo build --release --target ${{ matrix.target }} -p ocrrr-cli -p ocrrr-gui
+
+      - name: Package (Windows zip)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $name = "ocrrr-$env:VERSION-windows-x64"
+          $rel = "target/${{ matrix.target }}/release"
+          New-Item -ItemType Directory -Force "dist/$name" | Out-Null
+          Copy-Item "$rel/ocrrr.exe", "$rel/ocrrr-gui.exe" "dist/$name/"
+          # ONNX Runtime (and provider) DLLs, if the engine links dynamically on this target.
+          Get-ChildItem $rel -Filter *.dll -File | ForEach-Object { Copy-Item $_.FullName "dist/$name/" }
+          Copy-Item README.md, LICENSE "dist/$name/"
+          Compress-Archive -Path "dist/$name" -DestinationPath "dist/$name.zip"
+          Remove-Item -Recurse -Force "dist/$name"
+          Get-ChildItem dist
+
+      - name: Package (Linux tar.gz)
+        if: runner.os == 'Linux'
+        run: bash scripts/package-unix.sh "$VERSION" linux-x64 "${{ matrix.target }}" dist
+
+      - name: Package (macOS tar.gz + .app)
+        if: runner.os == 'macOS'
+        run: |
+          arch="arm64"; [[ "${{ matrix.target }}" == x86_64* ]] && arch="x64"
+          bash scripts/package-unix.sh "$VERSION" "macos-$arch" "${{ matrix.target }}" dist
+          bash scripts/package-macos.sh "$VERSION" "${{ matrix.target }}" dist
+          ls -la dist
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist-${{ matrix.name }}
+          path: dist/*
+          if-no-files-found: error
+
+  android:
+    name: android-${{ matrix.name }}
+    needs: meta
+    runs-on: ubuntu-latest
+    continue-on-error: ${{ matrix.optional || false }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: arm64
+            abi: arm64-v8a
+            triple: aarch64-linux-android
+          - name: x86_64
+            abi: x86_64
+            triple: x86_64-linux-android
+            optional: true # emulator build
+    env:
+      OCRRR_VERSION: ${{ needs.meta.outputs.version }}
+      OCRRR_VERSION_CODE: ${{ needs.meta.outputs.version_code }}
+      OCRRR_ABIS: ${{ matrix.abi }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.triple }}
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: android-${{ matrix.abi }}
+
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-ndk
+
+      - name: Install Android NDK
+        run: |
+          sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$sdkmanager" --licenses > /dev/null || true
+          "$sdkmanager" --install "ndk;$NDK_VERSION" "platforms;android-35" "build-tools;35.0.0"
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/$NDK_VERSION" >> "$GITHUB_ENV"
+          echo "OCRRR_NDK_VERSION=$NDK_VERSION" >> "$GITHUB_ENV"
+
+      - name: Build libocrrr_gui.so
+        run: |
+          mkdir -p packaging/android/app/src/main/jniLibs
+          cargo ndk -t ${{ matrix.abi }} -o packaging/android/app/src/main/jniLibs \
+            build --release -p ocrrr-gui --lib
+
+      # Throwaway key generated for this run only. Users sideload the APK; this is NOT a Play
+      # Store / release signature and a different key is used for every release, so updating
+      # in place over a previous release requires uninstalling first.
+      - name: Generate CI signing key
+        run: |
+          pw="$(openssl rand -hex 16)"
+          echo "::add-mask::$pw"
+          keytool -genkeypair -v -keystore "$RUNNER_TEMP/ci.keystore" -alias ocrrr \
+            -keyalg RSA -keysize 2048 -validity 10000 \
+            -storepass "$pw" -keypass "$pw" -dname "CN=ocrrr CI, O=ocrrr"
+          echo "OCRRR_KEYSTORE=$RUNNER_TEMP/ci.keystore" >> "$GITHUB_ENV"
+          echo "OCRRR_KEYSTORE_PASSWORD=$pw" >> "$GITHUB_ENV"
+          echo "OCRRR_KEY_ALIAS=ocrrr" >> "$GITHUB_ENV"
+          echo "OCRRR_KEY_PASSWORD=$pw" >> "$GITHUB_ENV"
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Gradle assembleRelease
+        working-directory: packaging/android
+        run: ./gradlew --no-daemon assembleRelease
+
+      - name: Name the APK
+        run: |
+          mkdir -p dist
+          cp packaging/android/app/build/outputs/apk/release/app-release.apk \
+             "dist/ocrrr-$OCRRR_VERSION-android-${{ matrix.name }}.apk"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist-android-${{ matrix.name }}
+          path: dist/*
+          if-no-files-found: error
+
+  ios:
+    name: ios-arm64 (best effort)
+    needs: meta
+    runs-on: macos-14
+    continue-on-error: true # never blocks the release
+    env:
+      VERSION: ${{ needs.meta.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-ios
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: ios
+
+      - name: Build core crates
+        run: cargo build --release -p ocrrr-core --target aarch64-apple-ios
+
+      # Produces an UNSIGNED, onnxruntime-less .ipa wrapper; see scripts/package-ios.sh.
+      - name: Build GUI + wrap as unsigned .ipa
+        continue-on-error: true
+        run: |
+          cargo build --release -p ocrrr-gui --target aarch64-apple-ios
+          bash scripts/package-ios.sh "$VERSION" dist
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist-ios
+          path: dist/*
+          if-no-files-found: ignore
+
+  release:
+    name: Publish GitHub release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [meta, desktop, android, ios]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: dist-*
+          path: dist
+          merge-multiple: true
+
+      - name: Checksums
+        working-directory: dist
+        run: |
+          ls -la
+          sha256sum * > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - uses: softprops/action-gh-release@v2
+        with:
+          name: ocrrr ${{ github.ref_name }}
+          generate_release_notes: true
+          fail_on_unmatched_files: true
+          files: dist/*

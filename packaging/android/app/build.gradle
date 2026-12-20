@@ -1,0 +1,67 @@
+plugins {
+    id 'com.android.application'
+}
+
+// Version comes from the release tag (OCRRR_VERSION=2.0.0, OCRRR_VERSION_CODE=...).
+def ocrrrVersion = System.getenv('OCRRR_VERSION') ?: '2.0.0'
+def ocrrrVersionCode = (System.getenv('OCRRR_VERSION_CODE') ?: '1') as int
+
+android {
+    namespace 'io.github.shirochi.ocrrr'
+    compileSdk 35
+    ndkVersion System.getenv('OCRRR_NDK_VERSION') ?: '28.2.13676358'
+
+    defaultConfig {
+        applicationId 'io.github.shirochi.ocrrr'
+        minSdk 26
+        targetSdk 35
+        versionCode ocrrrVersionCode
+        versionName ocrrrVersion
+        // Only package the ABIs we built a libocrrr_gui.so for (the ONNX Runtime AAR ships all
+        // ABIs). OCRRR_ABIS=arm64-v8a,x86_64 (default: both).
+        ndk {
+            (System.getenv('OCRRR_ABIS') ?: 'arm64-v8a,x86_64').split(',').each { abiFilters.add(it.trim()) }
+        }
+    }
+
+    // NOT a store signature. CI generates a throwaway keystore (see release.yml) and passes it in
+    // via OCRRR_KEYSTORE / OCRRR_KEYSTORE_PASSWORD / OCRRR_KEY_ALIAS / OCRRR_KEY_PASSWORD. Without
+    // them, release builds fall back to the auto-generated debug keystore.
+    signingConfigs {
+        ci {
+            def ks = System.getenv('OCRRR_KEYSTORE')
+            if (ks) {
+                storeFile file(ks)
+                storePassword System.getenv('OCRRR_KEYSTORE_PASSWORD')
+                keyAlias System.getenv('OCRRR_KEY_ALIAS') ?: 'ocrrr'
+                keyPassword System.getenv('OCRRR_KEY_PASSWORD')
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig System.getenv('OCRRR_KEYSTORE') ? signingConfigs.ci : signingConfigs.debug
+        }
+    }
+
+    packaging {
+        jniLibs {
+            // Keep .so files uncompressed-extracted on disk so that the Rust code can
+            // dlopen("libonnxruntime.so") by plain name (ort load-dynamic).
+            useLegacyPackaging = true
+            pickFirsts += ['**/libc++_shared.so']
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+dependencies {
+    // Provides libonnxruntime.so for every ABI (the Rust engine loads it dynamically).
+    implementation "com.microsoft.onnxruntime:onnxruntime-android:${System.getenv('OCRRR_ORT_VERSION') ?: '1.32.0'}"
+}
