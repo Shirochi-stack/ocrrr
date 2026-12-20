@@ -298,7 +298,7 @@ impl Reporter {
             println!();
         }
         if let Some(epub) = &s.epub {
-            self.info(&format!("Exported EPUB -> {}", epub.display()));
+            self.info(&format!("EPUB: {}", epub.display()));
         }
         let head = if cancelled { "Interrupted" } else { "Done" };
         let msg = format!(
