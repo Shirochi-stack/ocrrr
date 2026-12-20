@@ -26,7 +26,9 @@ impl ModelChoice {
     /// "custom:owner/name" (also a bare `https://huggingface.co/...` URL); anything else is a
     /// cloud model id.
     pub fn parse(s: &str) -> ModelChoice {
-        Self::parse_with(s, |key| ocrrr_models::local_models().iter().any(|m| m.key == key))
+        Self::parse_with(s, |key| {
+            ocrrr_models::local_models().iter().any(|m| m.key == key)
+        })
     }
 
     /// [`ModelChoice::parse`] with an explicit "is this a built-in local model key" test
@@ -46,7 +48,9 @@ impl ModelChoice {
             let _ = rest;
             return ModelChoice::Local(s["local:".len()..].trim().to_string());
         }
-        if lower.starts_with("https://huggingface.co/") || lower.starts_with("http://huggingface.co/") {
+        if lower.starts_with("https://huggingface.co/")
+            || lower.starts_with("http://huggingface.co/")
+        {
             return ModelChoice::Custom(s.to_string());
         }
         if is_local_key(s) {
@@ -207,9 +211,18 @@ mod tests {
         assert_eq!(p("qota"), ModelChoice::Local("qota".into()));
         assert_eq!(p("local:whatever"), ModelChoice::Local("whatever".into()));
         assert_eq!(p("hf:owner/name"), ModelChoice::Custom("owner/name".into()));
-        assert_eq!(p("custom:owner/name/folder"), ModelChoice::Custom("owner/name/folder".into()));
-        assert_eq!(p("https://huggingface.co/owner/name"), ModelChoice::Custom("https://huggingface.co/owner/name".into()));
-        assert_eq!(p("gemini-3.1-flash-lite"), ModelChoice::Cloud("gemini-3.1-flash-lite".into()));
+        assert_eq!(
+            p("custom:owner/name/folder"),
+            ModelChoice::Custom("owner/name/folder".into())
+        );
+        assert_eq!(
+            p("https://huggingface.co/owner/name"),
+            ModelChoice::Custom("https://huggingface.co/owner/name".into())
+        );
+        assert_eq!(
+            p("gemini-3.1-flash-lite"),
+            ModelChoice::Cloud("gemini-3.1-flash-lite".into())
+        );
         assert_eq!(p("ollama/llava"), ModelChoice::Cloud("ollama/llava".into()));
     }
 

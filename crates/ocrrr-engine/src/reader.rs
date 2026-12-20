@@ -24,7 +24,11 @@ pub struct ReadOptions {
 
 impl Default for ReadOptions {
     fn default() -> Self {
-        Self { force_line_cut: false, force_detector: false, min_line_score: 0.3 }
+        Self {
+            force_line_cut: false,
+            force_detector: false,
+            min_line_score: 0.3,
+        }
     }
 }
 
@@ -58,7 +62,9 @@ pub struct LocalReader {
 /// whatever differs from it becomes dark grey, so dark pages, coloured pages and light text on
 /// dark are cut and read like black on white.
 pub fn flatten(image: &RgbImage) -> RgbImage {
-    let lum = |p: &Rgb<u8>| ((299 * p.0[0] as u32 + 587 * p.0[1] as u32 + 114 * p.0[2] as u32) / 1000) as i32;
+    let lum = |p: &Rgb<u8>| {
+        ((299 * p.0[0] as u32 + 587 * p.0[1] as u32 + 114 * p.0[2] as u32) / 1000) as i32
+    };
     let mut hist = [0usize; 256];
     for p in image.pixels() {
         hist[lum(p) as usize] += 1;
@@ -107,7 +113,8 @@ fn join_boxes(parts: &[(String, f32, f32)], line_height: f32) -> String {
     for (i, (text, left, right)) in parts.iter().enumerate() {
         if i > 0 {
             let gap = left - prev_right;
-            let cjk = out.chars().last().is_some_and(is_cjk) || text.chars().next().is_some_and(is_cjk);
+            let cjk =
+                out.chars().last().is_some_and(is_cjk) || text.chars().next().is_some_and(is_cjk);
             if gap > -0.6 * line_height && !cjk && !out.ends_with(' ') && !text.starts_with(' ') {
                 out.push(' ');
             }
@@ -119,17 +126,36 @@ fn join_boxes(parts: &[(String, f32, f32)], line_height: f32) -> String {
 }
 
 impl LocalReader {
-    pub fn new(recognizer: Box<dyn LineRecognizer>, detector: Option<DbDetector>, options: ReadOptions) -> Self {
-        Self { recognizer, detector, options }
+    pub fn new(
+        recognizer: Box<dyn LineRecognizer>,
+        detector: Option<DbDetector>,
+        options: ReadOptions,
+    ) -> Self {
+        Self {
+            recognizer,
+            detector,
+            options,
+        }
     }
 
     pub fn read_image(&self, image: &RgbImage) -> Result<PageResult> {
         if image.width() == 0 || image.height() == 0 {
-            return Ok(PageResult { opens_paragraph: true, ..Default::default() });
+            return Ok(PageResult {
+                opens_paragraph: true,
+                ..Default::default()
+            });
         }
         let text_page = is_text_page(image);
-        let use_detector = self.detector.is_some() && !self.options.force_line_cut && (self.options.force_detector || !text_page);
-        log::debug!("local OCR: {}x{} page, text page {}, detector {}", image.width(), image.height(), text_page, use_detector);
+        let use_detector = self.detector.is_some()
+            && !self.options.force_line_cut
+            && (self.options.force_detector || !text_page);
+        log::debug!(
+            "local OCR: {}x{} page, text page {}, detector {}",
+            image.width(),
+            image.height(),
+            text_page,
+            use_detector
+        );
         match (&self.detector, use_detector) {
             (Some(detector), true) => self.read_with_detector(detector, image),
             _ => self.read_by_cutting(image, text_page),
@@ -160,7 +186,11 @@ impl LocalReader {
     fn read_with_detector(&self, detector: &DbDetector, image: &RgbImage) -> Result<PageResult> {
         let boxes = detector.detect(image)?;
         if boxes.is_empty() {
-            return Ok(PageResult { opens_paragraph: true, used_detector: true, ..Default::default() });
+            return Ok(PageResult {
+                opens_paragraph: true,
+                used_detector: true,
+                ..Default::default()
+            });
         }
         let crops: Vec<RgbImage> = boxes.iter().map(|b| crop_box(image, b)).collect();
         let read = self.recognizer.read(&crops)?;
@@ -171,7 +201,10 @@ impl LocalReader {
         let (iw, ih) = (image.width(), image.height());
         let mut lines = Vec::new();
         for group in group_into_lines(&boxes) {
-            let members: Vec<usize> = group.into_iter().filter(|&i| keep.get(i).copied().unwrap_or(false)).collect();
+            let members: Vec<usize> = group
+                .into_iter()
+                .filter(|&i| keep.get(i).copied().unwrap_or(false))
+                .collect();
             if members.is_empty() {
                 continue;
             }
@@ -188,21 +221,48 @@ impl LocalReader {
             let score = members.iter().map(|&i| read[i].score).sum::<f32>() / members.len() as f32;
             let left = bounds.iter().map(|b| b.0).fold(f32::MAX, f32::min).max(0.0) as u32;
             let top = bounds.iter().map(|b| b.1).fold(f32::MAX, f32::min).max(0.0) as u32;
-            let right = (bounds.iter().map(|b| b.2).fold(f32::MIN, f32::max).ceil() as u32 + 1).min(iw).max(left + 1);
-            let bottom = (bounds.iter().map(|b| b.3).fold(f32::MIN, f32::max).ceil() as u32 + 1).min(ih).max(top + 1);
-            let crop = image::imageops::crop_imm(image, left.min(iw - 1), top.min(ih - 1), (right - left).min(iw), (bottom - top).min(ih)).to_image();
-            lines.push(Line { left, top, right, bottom, crop, text, score });
+            let right = (bounds.iter().map(|b| b.2).fold(f32::MIN, f32::max).ceil() as u32 + 1)
+                .min(iw)
+                .max(left + 1);
+            let bottom = (bounds.iter().map(|b| b.3).fold(f32::MIN, f32::max).ceil() as u32 + 1)
+                .min(ih)
+                .max(top + 1);
+            let crop = image::imageops::crop_imm(
+                image,
+                left.min(iw - 1),
+                top.min(ih - 1),
+                (right - left).min(iw),
+                (bottom - top).min(ih),
+            )
+            .to_image();
+            lines.push(Line {
+                left,
+                top,
+                right,
+                bottom,
+                crop,
+                text,
+                score,
+            });
         }
         Ok(self.assemble(lines, true))
     }
 
     fn assemble(&self, lines: Vec<Line>, used_detector: bool) -> PageResult {
         let text = page_text(&lines);
-        let mean_score = if lines.is_empty() { 0.0 } else { lines.iter().map(|l| l.score).sum::<f32>() / lines.len() as f32 };
+        let mean_score = if lines.is_empty() {
+            0.0
+        } else {
+            lines.iter().map(|l| l.score).sum::<f32>() / lines.len() as f32
+        };
         PageResult {
             lines: lines
                 .iter()
-                .map(|l| ReadLine { text: l.text.trim().to_string(), score: l.score, bbox: (l.left, l.top, l.right, l.bottom) })
+                .map(|l| ReadLine {
+                    text: l.text.trim().to_string(),
+                    score: l.score,
+                    bbox: (l.left, l.top, l.right, l.bottom),
+                })
                 .collect(),
             paragraphs: text.paragraphs,
             opens_paragraph: text.opens_paragraph,
@@ -221,21 +281,37 @@ mod tests {
     struct Fake;
     impl LineRecognizer for Fake {
         fn read(&self, lines: &[RgbImage]) -> Result<Vec<RecognizedLine>> {
-            Ok(lines.iter().map(|l| RecognizedLine { text: format!("L{}", l.width()), score: 0.9 }).collect())
+            Ok(lines
+                .iter()
+                .map(|l| RecognizedLine {
+                    text: format!("L{}", l.width()),
+                    score: 0.9,
+                })
+                .collect())
         }
     }
 
     struct LowScore;
     impl LineRecognizer for LowScore {
         fn read(&self, lines: &[RgbImage]) -> Result<Vec<RecognizedLine>> {
-            Ok(lines.iter().map(|_| RecognizedLine { text: "x".into(), score: 0.1 }).collect())
+            Ok(lines
+                .iter()
+                .map(|_| RecognizedLine {
+                    text: "x".into(),
+                    score: 0.1,
+                })
+                .collect())
         }
     }
 
     fn lines_image(bg: [u8; 3], fg: [u8; 3]) -> RgbImage {
         RgbImage::from_fn(300, 200, |x, y| {
             let line = (30..42).contains(&y) || (80..92).contains(&y) || (130..142).contains(&y);
-            if line && (40..260).contains(&x) && x % 4 != 0 { Rgb(fg) } else { Rgb(bg) }
+            if line && (40..260).contains(&x) && x % 4 != 0 {
+                Rgb(fg)
+            } else {
+                Rgb(bg)
+            }
         })
     }
 
@@ -253,10 +329,14 @@ mod tests {
     #[test]
     fn dark_page_without_detector_is_flattened() {
         let reader = LocalReader::new(Box::new(Fake), None, ReadOptions::default());
-        let r = reader.read_image(&lines_image([20, 20, 30], [240, 240, 240])).unwrap();
+        let r = reader
+            .read_image(&lines_image([20, 20, 30], [240, 240, 240]))
+            .unwrap();
         assert_eq!(r.lines.len(), 3);
         // Coloured background, dark text.
-        let r = reader.read_image(&lines_image([200, 120, 60], [20, 10, 0])).unwrap();
+        let r = reader
+            .read_image(&lines_image([200, 120, 60], [20, 10, 0]))
+            .unwrap();
         assert_eq!(r.lines.len(), 3);
     }
 
@@ -267,14 +347,29 @@ mod tests {
         assert!(r.lines.is_empty());
         assert!(r.paragraphs.is_empty());
         assert_eq!(r.mean_score, 0.0);
-        let keep = LocalReader::new(Box::new(LowScore), None, ReadOptions { min_line_score: 0.0, ..Default::default() });
-        assert_eq!(keep.read_image(&lines_image([255; 3], [0; 3])).unwrap().lines.len(), 3);
+        let keep = LocalReader::new(
+            Box::new(LowScore),
+            None,
+            ReadOptions {
+                min_line_score: 0.0,
+                ..Default::default()
+            },
+        );
+        assert_eq!(
+            keep.read_image(&lines_image([255; 3], [0; 3]))
+                .unwrap()
+                .lines
+                .len(),
+            3
+        );
     }
 
     #[test]
     fn blank_and_empty_images() {
         let reader = LocalReader::new(Box::new(Fake), None, ReadOptions::default());
-        let r = reader.read_image(&RgbImage::from_pixel(200, 200, Rgb([255; 3]))).unwrap();
+        let r = reader
+            .read_image(&RgbImage::from_pixel(200, 200, Rgb([255; 3])))
+            .unwrap();
         assert!(r.lines.is_empty());
         let r = reader.read_image(&RgbImage::new(0, 0)).unwrap();
         assert!(r.lines.is_empty());
@@ -291,10 +386,26 @@ mod tests {
     #[test]
     fn boxes_join_with_spaces_unless_cjk() {
         let p = |t: &str, l: f32, r: f32| (t.to_string(), l, r);
-        assert_eq!(join_boxes(&[p("Hello", 0.0, 50.0), p("world", 60.0, 110.0)], 20.0), "Hello world");
-        assert_eq!(join_boxes(&[p("Hello", 0.0, 50.0), p("world", 52.0, 110.0)], 20.0), "Hello world");
-        assert_eq!(join_boxes(&[p("Hel", 0.0, 50.0), p("lo", 36.0, 110.0)], 20.0), "Hello");
-        assert_eq!(join_boxes(&[p("is", 0.0, 50.0), p("a", 40.0, 110.0)], 20.0), "is a", "overlap of a word gap next to a short word");
-        assert_eq!(join_boxes(&[p("日本", 0.0, 50.0), p("語", 70.0, 110.0)], 20.0), "日本語");
+        assert_eq!(
+            join_boxes(&[p("Hello", 0.0, 50.0), p("world", 60.0, 110.0)], 20.0),
+            "Hello world"
+        );
+        assert_eq!(
+            join_boxes(&[p("Hello", 0.0, 50.0), p("world", 52.0, 110.0)], 20.0),
+            "Hello world"
+        );
+        assert_eq!(
+            join_boxes(&[p("Hel", 0.0, 50.0), p("lo", 36.0, 110.0)], 20.0),
+            "Hello"
+        );
+        assert_eq!(
+            join_boxes(&[p("is", 0.0, 50.0), p("a", 40.0, 110.0)], 20.0),
+            "is a",
+            "overlap of a word gap next to a short word"
+        );
+        assert_eq!(
+            join_boxes(&[p("日本", 0.0, 50.0), p("語", 70.0, 110.0)], 20.0),
+            "日本語"
+        );
     }
 }

@@ -103,7 +103,15 @@ impl ModelsDialog {
         (open && !close, actions)
     }
 
-    fn row(ui: &mut egui::Ui, view: &ModelsView, key: &str, label: &str, size: u64, actions: &mut Vec<ModelsAction>, install: InstallTarget) {
+    fn row(
+        ui: &mut egui::Ui,
+        view: &ModelsView,
+        key: &str,
+        label: &str,
+        size: u64,
+        actions: &mut Vec<ModelsAction>,
+        install: InstallTarget,
+    ) {
         let installed = view.catalog.is_installed(key);
         let busy = view.busy.contains(key);
         ui.horizontal(|ui| {
@@ -160,9 +168,17 @@ mod tests {
         });
         let downloads = BTreeMap::from([("repo/file.onnx".to_string(), (1024u64, Some(4096u64)))]);
         let busy = BTreeSet::new();
-        let messages = BTreeMap::from([(custom_key("a/b"), Err("a/b is a GGUF model".to_string()))]);
-        let view = ModelsView { catalog: &catalog, downloads: &downloads, busy: &busy, messages: &messages };
-        let mut d = ModelsDialog { custom_id: "a/b".into() };
+        let messages =
+            BTreeMap::from([(custom_key("a/b"), Err("a/b is a GGUF model".to_string()))]);
+        let view = ModelsView {
+            catalog: &catalog,
+            downloads: &downloads,
+            busy: &busy,
+            messages: &messages,
+        };
+        let mut d = ModelsDialog {
+            custom_id: "a/b".into(),
+        };
         let ctx = Context::default();
         let mut opened = true;
         for _ in 0..2 {

@@ -29,7 +29,12 @@ pub fn set_config_dir(path: impl Into<PathBuf>) {
 
 /// `<config dir>/ocrrr`.
 pub fn config_dir() -> PathBuf {
-    let base = CONFIG_DIR.lock().unwrap().clone().or_else(dirs::config_dir).unwrap_or_else(|| PathBuf::from("."));
+    let base = CONFIG_DIR
+        .lock()
+        .unwrap()
+        .clone()
+        .or_else(dirs::config_dir)
+        .unwrap_or_else(|| PathBuf::from("."));
     base.join("ocrrr")
 }
 
@@ -85,7 +90,9 @@ pub fn encrypt_with(plain: &str, key_path: &Path) -> anyhow::Result<String> {
     }
     let cipher = Aes256Gcm::new(&load_or_create_key(key_path)?);
     let nonce = Aes256Gcm::generate_nonce(&mut OsRng);
-    let ct = cipher.encrypt(&nonce, plain.as_bytes()).map_err(|e| anyhow::anyhow!("encryption failed: {e}"))?;
+    let ct = cipher
+        .encrypt(&nonce, plain.as_bytes())
+        .map_err(|e| anyhow::anyhow!("encryption failed: {e}"))?;
     let mut blob = nonce.to_vec();
     blob.extend(ct);
     Ok(format!("{PREFIX}{}", B64.encode(blob)))
@@ -100,7 +107,9 @@ pub fn decrypt_with(encrypted: &str, key_path: &Path) -> Option<String> {
     }
     let key = load_or_create_key(key_path).ok()?;
     let cipher = Aes256Gcm::new(&key);
-    let plain = cipher.decrypt(Nonce::from_slice(&blob[..12]), &blob[12..]).ok()?;
+    let plain = cipher
+        .decrypt(Nonce::from_slice(&blob[..12]), &blob[12..])
+        .ok()?;
     String::from_utf8(plain).ok()
 }
 
@@ -138,7 +147,10 @@ impl AppSettings {
     // -- explicit-path variants (used by the above and by tests) --------------------------------
 
     pub fn load_from(path: &Path, key_path: &Path) -> Self {
-        let mut s: AppSettings = std::fs::read_to_string(path).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
+        let mut s: AppSettings = std::fs::read_to_string(path)
+            .ok()
+            .and_then(|t| serde_json::from_str(&t).ok())
+            .unwrap_or_default();
         s.config.cloud.api_key = s.api_key_at(key_path);
         for p in &mut s.profiles {
             p.config.cloud.api_key.clear();
@@ -183,7 +195,10 @@ impl AppSettings {
         config.cloud.api_key.clear();
         match self.profiles.iter_mut().find(|p| p.name == name) {
             Some(p) => p.config = config,
-            None => self.profiles.push(Profile { name: name.to_string(), config }),
+            None => self.profiles.push(Profile {
+                name: name.to_string(),
+                config,
+            }),
         }
         self.profiles.sort_by_key(|p| p.name.to_lowercase());
     }
@@ -196,7 +211,9 @@ impl AppSettings {
 
     /// A profile applied on top of the current config, keeping the API key and credentials path.
     pub fn apply_profile(&mut self, name: &str) -> bool {
-        let Some(profile) = self.profile(name).cloned() else { return false };
+        let Some(profile) = self.profile(name).cloned() else {
+            return false;
+        };
         let key = self.config.cloud.api_key.clone();
         let creds = self.config.cloud.credentials_path.clone();
         self.config = profile.config;
@@ -222,14 +239,20 @@ mod tests {
     #[test]
     fn api_key_round_trip_and_not_plain() {
         let dir = tempfile::tempdir().unwrap();
-        let (sp, kp) = (dir.path().join("settings.json"), dir.path().join("settings.key"));
+        let (sp, kp) = (
+            dir.path().join("settings.json"),
+            dir.path().join("settings.key"),
+        );
         let mut s = AppSettings::default();
         s.set_api_key_at("sk-secret-123", &kp);
         assert!(s.api_key_encrypted.starts_with("v1:"));
         assert!(!s.api_key_encrypted.contains("secret"));
         s.save_to(&sp).unwrap();
         let on_disk = std::fs::read_to_string(&sp).unwrap();
-        assert!(!on_disk.contains("sk-secret-123"), "plain key leaked to settings.json");
+        assert!(
+            !on_disk.contains("sk-secret-123"),
+            "plain key leaked to settings.json"
+        );
         assert!(kp.exists());
         let loaded = AppSettings::load_from(&sp, &kp);
         assert_eq!(loaded.api_key_at(&kp), "sk-secret-123");
@@ -258,8 +281,14 @@ mod tests {
     #[test]
     fn settings_round_trip_with_profiles() {
         let dir = tempfile::tempdir().unwrap();
-        let (sp, kp) = (dir.path().join("a/settings.json"), dir.path().join("a/settings.key"));
-        let mut s = AppSettings { output_dir: "C:/out".into(), ..AppSettings::default() };
+        let (sp, kp) = (
+            dir.path().join("a/settings.json"),
+            dir.path().join("a/settings.key"),
+        );
+        let mut s = AppSettings {
+            output_dir: "C:/out".into(),
+            ..AppSettings::default()
+        };
         s.inputs = vec!["a".into(), "b".into()];
         s.dark_mode = true;
         s.add_custom_model("hf:owner/name");
@@ -276,7 +305,13 @@ mod tests {
         let l = AppSettings::load_from(&sp, &kp);
         assert_eq!(l.output_dir, "C:/out");
         assert_eq!(l.custom_models, vec!["hf:owner/name"]);
-        assert_eq!(l.profiles.iter().map(|p| p.name.as_str()).collect::<Vec<_>>(), vec!["Alpha", "zeta"]);
+        assert_eq!(
+            l.profiles
+                .iter()
+                .map(|p| p.name.as_str())
+                .collect::<Vec<_>>(),
+            vec!["Alpha", "zeta"]
+        );
         assert_eq!(l.config.model, ModelChoice::Custom("owner/name".into()));
         assert_eq!(l.config.output_format, OutputFormat::Json);
         assert!(l.dark_mode);
@@ -284,7 +319,10 @@ mod tests {
         l.config.max_workers = 1;
         assert!(l.apply_profile("zeta"));
         assert_eq!(l.config.max_workers, 9);
-        assert_eq!(l.config.cloud.api_key, "k", "api key survives applying a profile");
+        assert_eq!(
+            l.config.cloud.api_key, "k",
+            "api key survives applying a profile"
+        );
         assert!(l.delete_profile("zeta") && !l.delete_profile("zeta"));
         assert!(!l.apply_profile("zeta"));
     }
@@ -310,7 +348,10 @@ mod tests {
         // the only test touching the global override
         let dir = tempfile::tempdir().unwrap();
         set_config_dir(dir.path());
-        assert_eq!(AppSettings::path(), dir.path().join("ocrrr").join("settings.json"));
+        assert_eq!(
+            AppSettings::path(),
+            dir.path().join("ocrrr").join("settings.json")
+        );
         let mut s = AppSettings::load();
         s.set_api_key("abc");
         s.job_name = "job".into();

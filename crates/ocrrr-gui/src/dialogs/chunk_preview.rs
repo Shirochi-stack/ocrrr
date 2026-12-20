@@ -3,7 +3,9 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use eframe::egui::{self, Color32, ColorImage, Context, Pos2, Rect, Stroke, TextureHandle, TextureOptions, Vec2};
+use eframe::egui::{
+    self, Color32, ColorImage, Context, Pos2, Rect, Stroke, TextureHandle, TextureOptions, Vec2,
+};
 use image::RgbImage;
 
 use ocrrr_core::PipelineConfig;
@@ -104,10 +106,18 @@ impl ChunkPreview {
             height,
             Bg::spawn(ctx, move || {
                 let h = rgb.height();
-                Ok(match safe(|| ocrrr_core::chunking::chunk_ranges(&rgb, &config)) {
-                    Some(r) => Ranges { ranges: r, approximate: false },
-                    None => Ranges { ranges: fallback_ranges(h, height), approximate: true },
-                })
+                Ok(
+                    match safe(|| ocrrr_core::chunking::chunk_ranges(&rgb, &config)) {
+                        Some(r) => Ranges {
+                            ranges: r,
+                            approximate: false,
+                        },
+                        None => Ranges {
+                            ranges: fallback_ranges(h, height),
+                            approximate: true,
+                        },
+                    },
+                )
             }),
         ));
     }
@@ -143,7 +153,11 @@ impl ChunkPreview {
         if let Some(l) = &mut self.loaded {
             if self.textures.is_empty() {
                 for (i, tile) in l.tiles.drain(..).enumerate() {
-                    self.textures.push(ctx.load_texture(format!("chunk-preview-{i}"), tile, TextureOptions::LINEAR));
+                    self.textures.push(ctx.load_texture(
+                        format!("chunk-preview-{i}"),
+                        tile,
+                        TextureOptions::LINEAR,
+                    ));
                 }
             }
         }
@@ -151,69 +165,101 @@ impl ChunkPreview {
         let mut open = true;
         let mut apply = None;
         let mut close = false;
-        let name = self.inputs.get(self.index).map(|p| std::path::Path::new(p).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()).unwrap_or_default();
+        let name = self
+            .inputs
+            .get(self.index)
+            .map(|p| {
+                std::path::Path::new(p)
+                    .file_name()
+                    .map(|n| n.to_string_lossy().into_owned())
+                    .unwrap_or_default()
+            })
+            .unwrap_or_default();
         let title = format!("Chunk Preview \u{2014} {name}");
         let mut reload = false;
         let mut changed_height = false;
-        dialog_window(ctx, title, "ocrrr-chunk-preview", 680.0, 720.0).open(&mut open).show(ctx, |ui| {
-            if self.inputs.len() > 1 {
-                ui.horizontal(|ui| {
-                    ui.label("Image:");
-                    egui::ComboBox::from_id_salt("chunk-preview-image")
-                        .width((ui.available_width() - 8.0).max(120.0))
-                        .selected_text(name.as_str())
-                        .show_ui(ui, |ui| {
-                            for (i, p) in self.inputs.iter().enumerate() {
-                                let n = std::path::Path::new(p).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-                                if ui.selectable_label(self.index == i, n).clicked() && self.index != i {
-                                    self.index = i;
-                                    reload = true;
+        dialog_window(ctx, title, "ocrrr-chunk-preview", 680.0, 720.0)
+            .open(&mut open)
+            .show(ctx, |ui| {
+                if self.inputs.len() > 1 {
+                    ui.horizontal(|ui| {
+                        ui.label("Image:");
+                        egui::ComboBox::from_id_salt("chunk-preview-image")
+                            .width((ui.available_width() - 8.0).max(120.0))
+                            .selected_text(name.as_str())
+                            .show_ui(ui, |ui| {
+                                for (i, p) in self.inputs.iter().enumerate() {
+                                    let n = std::path::Path::new(p)
+                                        .file_name()
+                                        .map(|n| n.to_string_lossy().into_owned())
+                                        .unwrap_or_default();
+                                    if ui.selectable_label(self.index == i, n).clicked()
+                                        && self.index != i
+                                    {
+                                        self.index = i;
+                                        reload = true;
+                                    }
                                 }
-                            }
-                        });
+                            });
+                    });
+                }
+                ui.horizontal_wrapped(|ui| {
+                    ui.label("Chunk height:");
+                    ui.spacing_mut().slider_width = 240.0;
+                    let r = ui.add(
+                        egui::Slider::new(&mut self.height, 200..=4000)
+                            .suffix(" px")
+                            .step_by(50.0),
+                    );
+                    changed_height |= r.changed();
+                    if ui
+                        .button("Use this height")
+                        .on_hover_text("Set the target chunk height in the settings")
+                        .clicked()
+                    {
+                        apply = Some(self.height);
+                    }
                 });
-            }
-            ui.horizontal_wrapped(|ui| {
-                ui.label("Chunk height:");
-                ui.spacing_mut().slider_width = 240.0;
-                let r = ui.add(egui::Slider::new(&mut self.height, 200..=4000).suffix(" px").step_by(50.0));
-                changed_height |= r.changed();
-                if ui.button("Use this height").on_hover_text("Set the target chunk height in the settings").clicked() {
-                    apply = Some(self.height);
+                ui.horizontal_wrapped(|ui| {
+                    ui.label("Zoom:");
+                    ui.spacing_mut().slider_width = 160.0;
+                    ui.add(egui::Slider::new(&mut self.zoom, 0.25..=2.0).fixed_decimals(2));
+                    if let Some(l) = &self.loaded {
+                        ui.weak(format!("{}x{} px", l.rgb.width(), l.rgb.height()));
+                    }
+                    if !self.ranges.is_empty() {
+                        ui.weak(format!("{} chunk(s)", self.ranges.len()));
+                    }
+                    if self.computing.is_some() || self.loading.is_some() {
+                        ui.spinner();
+                    }
+                });
+                if self.approximate {
+                    ui.colored_label(
+                        ui.visuals().warn_fg_color,
+                        "Approximate: plain fixed-height cuts (smart line chunking unavailable).",
+                    );
                 }
+                if let Some(e) = &self.error {
+                    ui.colored_label(ui.visuals().error_fg_color, e.as_str());
+                }
+                if ui.button("Close").clicked() {
+                    close = true;
+                }
+                ui.separator();
+                self.image_ui(ui);
             });
-            ui.horizontal_wrapped(|ui| {
-                ui.label("Zoom:");
-                ui.spacing_mut().slider_width = 160.0;
-                ui.add(egui::Slider::new(&mut self.zoom, 0.25..=2.0).fixed_decimals(2));
-                if let Some(l) = &self.loaded {
-                    ui.weak(format!("{}x{} px", l.rgb.width(), l.rgb.height()));
-                }
-                if !self.ranges.is_empty() {
-                    ui.weak(format!("{} chunk(s)", self.ranges.len()));
-                }
-                if self.computing.is_some() || self.loading.is_some() {
-                    ui.spinner();
-                }
-            });
-            if self.approximate {
-                ui.colored_label(ui.visuals().warn_fg_color, "Approximate: plain fixed-height cuts (smart line chunking unavailable).");
-            }
-            if let Some(e) = &self.error {
-                ui.colored_label(ui.visuals().error_fg_color, e.as_str());
-            }
-            if ui.button("Close").clicked() {
-                close = true;
-            }
-            ui.separator();
-            self.image_ui(ui);
-        });
         if reload {
             self.load(ctx);
         }
         // recompute cut lines once the slider settles
         let dragging = ctx.input(|i| i.pointer.any_down());
-        if self.loaded.is_some() && self.computing.is_none() && !dragging && self.ranges_height != Some(self.height) && self.error.is_none() {
+        if self.loaded.is_some()
+            && self.computing.is_none()
+            && !dragging
+            && self.ranges_height != Some(self.height)
+            && self.error.is_none()
+        {
             self.start_ranges(ctx);
         }
         let _ = changed_height;
@@ -227,47 +273,55 @@ impl ChunkPreview {
             }
             return;
         };
-        egui::ScrollArea::both().auto_shrink([false, false]).show(ui, |ui| {
-            let avail = (ui.available_width() - 12.0).max(100.0);
-            let disp_w = avail * self.zoom;
-            let k = disp_w / l.preview_w as f32; // display px per preview px
-            let to_display = k * l.scale; // display px per source px
-            let origin = ui.cursor().min;
-            ui.spacing_mut().item_spacing = Vec2::ZERO;
-            for tex in &self.textures {
-                let size = tex.resolution_vec2() * k;
-                ui.add(egui::Image::new((tex.id(), size)));
-            }
-            let total_h = l.rgb.height() as f32 * to_display;
-            let painter = ui.painter();
-            let red = Color32::from_rgb(230, 30, 30);
-            let band = Color32::from_rgba_unmultiplied(255, 140, 0, 60);
-            for (i, (y0, y1)) in self.ranges.iter().enumerate() {
-                let (ty0, ty1) = (origin.y + *y0 as f32 * to_display, origin.y + *y1 as f32 * to_display);
-                if i > 0 {
-                    painter.line_segment([Pos2::new(origin.x, ty0), Pos2::new(origin.x + disp_w, ty0)], Stroke::new(2.0, red));
+        egui::ScrollArea::both()
+            .auto_shrink([false, false])
+            .show(ui, |ui| {
+                let avail = (ui.available_width() - 12.0).max(100.0);
+                let disp_w = avail * self.zoom;
+                let k = disp_w / l.preview_w as f32; // display px per preview px
+                let to_display = k * l.scale; // display px per source px
+                let origin = ui.cursor().min;
+                ui.spacing_mut().item_spacing = Vec2::ZERO;
+                for tex in &self.textures {
+                    let size = tex.resolution_vec2() * k;
+                    ui.add(egui::Image::new((tex.id(), size)));
                 }
-                if i + 1 < self.ranges.len() {
-                    let next_y0 = self.ranges[i + 1].0;
-                    if next_y0 < *y1 {
-                        // overlap with the next chunk
-                        let r = Rect::from_min_max(
-                            Pos2::new(origin.x, origin.y + next_y0 as f32 * to_display),
-                            Pos2::new(origin.x + disp_w, ty1),
+                let total_h = l.rgb.height() as f32 * to_display;
+                let painter = ui.painter();
+                let red = Color32::from_rgb(230, 30, 30);
+                let band = Color32::from_rgba_unmultiplied(255, 140, 0, 60);
+                for (i, (y0, y1)) in self.ranges.iter().enumerate() {
+                    let (ty0, ty1) = (
+                        origin.y + *y0 as f32 * to_display,
+                        origin.y + *y1 as f32 * to_display,
+                    );
+                    if i > 0 {
+                        painter.line_segment(
+                            [Pos2::new(origin.x, ty0), Pos2::new(origin.x + disp_w, ty0)],
+                            Stroke::new(2.0, red),
                         );
-                        painter.rect_filled(r, 0.0, band);
                     }
+                    if i + 1 < self.ranges.len() {
+                        let next_y0 = self.ranges[i + 1].0;
+                        if next_y0 < *y1 {
+                            // overlap with the next chunk
+                            let r = Rect::from_min_max(
+                                Pos2::new(origin.x, origin.y + next_y0 as f32 * to_display),
+                                Pos2::new(origin.x + disp_w, ty1),
+                            );
+                            painter.rect_filled(r, 0.0, band);
+                        }
+                    }
+                    painter.text(
+                        Pos2::new(origin.x + 4.0, ty0 + 2.0),
+                        egui::Align2::LEFT_TOP,
+                        format!("#{}", i + 1),
+                        egui::FontId::proportional(12.0),
+                        red,
+                    );
                 }
-                painter.text(
-                    Pos2::new(origin.x + 4.0, ty0 + 2.0),
-                    egui::Align2::LEFT_TOP,
-                    format!("#{}", i + 1),
-                    egui::FontId::proportional(12.0),
-                    red,
-                );
-            }
-            let _ = total_h;
-        });
+                let _ = total_h;
+            });
     }
 }
 
@@ -280,13 +334,25 @@ fn load_image(path: &std::path::Path, flatten: bool) -> Result<Loaded, String> {
     };
     let (w, h) = rgb.dimensions();
     let (preview, scale) = if w > MAX_PREVIEW_WIDTH {
-        let nh = ((h as f64) * (MAX_PREVIEW_WIDTH as f64) / (w as f64)).round().max(1.0) as u32;
-        let resized = image::imageops::resize(&rgb, MAX_PREVIEW_WIDTH, nh, image::imageops::FilterType::Triangle);
+        let nh = ((h as f64) * (MAX_PREVIEW_WIDTH as f64) / (w as f64))
+            .round()
+            .max(1.0) as u32;
+        let resized = image::imageops::resize(
+            &rgb,
+            MAX_PREVIEW_WIDTH,
+            nh,
+            image::imageops::FilterType::Triangle,
+        );
         (resized, w as f32 / MAX_PREVIEW_WIDTH as f32)
     } else {
         (rgb.clone(), 1.0)
     };
-    Ok(Loaded { rgb: Arc::new(rgb), scale, preview_w: preview.width(), tiles: tiles_of(&preview) })
+    Ok(Loaded {
+        rgb: Arc::new(rgb),
+        scale,
+        preview_w: preview.width(),
+        tiles: tiles_of(&preview),
+    })
 }
 
 /// Cut an image into stacked `ColorImage` tiles of at most [`TILE_HEIGHT`] rows.
@@ -298,7 +364,10 @@ pub fn tiles_of(img: &RgbImage) -> Vec<ColorImage> {
         let th = TILE_HEIGHT.min(h - y);
         let start = (y as usize) * (w as usize) * 3;
         let end = start + (th as usize) * (w as usize) * 3;
-        tiles.push(ColorImage::from_rgb([w as usize, th as usize], &img.as_raw()[start..end]));
+        tiles.push(ColorImage::from_rgb(
+            [w as usize, th as usize],
+            &img.as_raw()[start..end],
+        ));
         y += th;
     }
     tiles
@@ -310,7 +379,10 @@ mod tests {
 
     #[test]
     fn fallback_steps() {
-        assert_eq!(fallback_ranges(250, 100), vec![(0, 100), (100, 200), (200, 250)]);
+        assert_eq!(
+            fallback_ranges(250, 100),
+            vec![(0, 100), (100, 200), (200, 250)]
+        );
         assert!(fallback_ranges(0, 100).is_empty());
         assert_eq!(fallback_ranges(10, 0).len(), 10);
     }
@@ -322,7 +394,9 @@ mod tests {
         assert_eq!(tiles.len(), 3);
         let total: usize = tiles.iter().map(|t| t.resolution()[1]).sum();
         assert_eq!(total, 3000);
-        assert!(tiles.iter().all(|t| t.resolution()[0] == 10 && t.resolution()[1] <= TILE_HEIGHT as usize));
+        assert!(tiles
+            .iter()
+            .all(|t| t.resolution()[0] == 10 && t.resolution()[1] <= TILE_HEIGHT as usize));
     }
 
     #[test]
@@ -330,7 +404,9 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("ocrrr-gui-chunk-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("tall.png");
-        RgbImage::from_pixel(1500, 2600, image::Rgb([255, 255, 255])).save(&path).unwrap();
+        RgbImage::from_pixel(1500, 2600, image::Rgb([255, 255, 255]))
+            .save(&path)
+            .unwrap();
         let l = load_image(&path, false).unwrap();
         assert_eq!(l.preview_w, MAX_PREVIEW_WIDTH);
         assert!(l.scale > 1.3 && l.scale < 1.4);
@@ -338,7 +414,12 @@ mod tests {
         assert!(load_image(&dir.join("missing.png"), false).is_err());
 
         let ctx = Context::default();
-        let mut d = ChunkPreview::new(&ctx, vec![path.to_string_lossy().into_owned()], 0, PipelineConfig::default());
+        let mut d = ChunkPreview::new(
+            &ctx,
+            vec![path.to_string_lossy().into_owned()],
+            0,
+            PipelineConfig::default(),
+        );
         let mut apply = None;
         // pump frames until the image loaded and ranges were computed
         for _ in 0..400 {
@@ -354,7 +435,10 @@ mod tests {
             std::thread::sleep(std::time::Duration::from_millis(10));
         }
         assert!(d.loaded.is_some());
-        assert!(!d.ranges.is_empty(), "chunk ranges computed (fallback when the pipeline is unavailable)");
+        assert!(
+            !d.ranges.is_empty(),
+            "chunk ranges computed (fallback when the pipeline is unavailable)"
+        );
         assert_eq!(d.ranges.last().unwrap().1, 2600);
         let _ = std::fs::remove_dir_all(&dir);
         let _ = apply;

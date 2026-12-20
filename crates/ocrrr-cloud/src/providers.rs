@@ -1,4 +1,4 @@
-﻿//! Provider implementations (Gemini, OpenAI-compatible, Anthropic, Google Cloud Vision,
+//! Provider implementations (Gemini, OpenAI-compatible, Anthropic, Google Cloud Vision,
 //! LM Studio / Ollama via the OpenAI-compatible API): payload builders, response extractors,
 //! streaming and the retry fallbacks of the Python implementation.
 
@@ -66,8 +66,16 @@ impl RequestParams {
             max_tokens: s.max_output_tokens.max(1),
             streaming: s.streaming,
             thinking: s.send_thinking_parameters,
-            gemini_level: normalize_choice(&s.gemini_thinking_level, &["minimal", "low", "medium", "high"], "minimal"),
-            openai_effort: normalize_choice(&s.openai_thinking_effort, &["none", "low", "medium", "high", "xhigh"], "none"),
+            gemini_level: normalize_choice(
+                &s.gemini_thinking_level,
+                &["minimal", "low", "medium", "high"],
+                "minimal",
+            ),
+            openai_effort: normalize_choice(
+                &s.openai_thinking_effort,
+                &["none", "low", "medium", "high", "xhigh"],
+                "none",
+            ),
         }
     }
 }
@@ -85,7 +93,8 @@ pub fn image_data_url(bytes: &[u8], mime: &str) -> String {
 // OpenAI-compatible
 
 pub fn is_openrouter_style(model: &str, base_url: &str) -> bool {
-    base_url.to_lowercase().contains("openrouter") || model.to_lowercase().starts_with("openrouter/")
+    base_url.to_lowercase().contains("openrouter")
+        || model.to_lowercase().starts_with("openrouter/")
 }
 
 /// Add reasoning parameters (port of `_apply_openai_thinking`).
@@ -99,7 +108,13 @@ pub fn apply_openai_thinking(payload: &mut Value, model: &str, base_url: &str, e
 }
 
 /// Chat-completions payload. `model` must already have any `lmstudio/` / `ollama/` prefix removed.
-pub fn openai_payload(model: &str, base_url: &str, image: &[u8], mime: &str, s: &CloudSettings) -> Value {
+pub fn openai_payload(
+    model: &str,
+    base_url: &str,
+    image: &[u8],
+    mime: &str,
+    s: &CloudSettings,
+) -> Value {
     let p = RequestParams::from_settings(s);
     let mut payload = json!({
         "model": model,
@@ -124,7 +139,11 @@ pub fn openai_payload(model: &str, base_url: &str, image: &[u8], mime: &str, s: 
 
 /// Text + truncated flag of a non-streaming chat-completions response.
 pub fn extract_openai_text(result: &Value) -> (String, bool) {
-    let Some(choice) = result.get("choices").and_then(Value::as_array).and_then(|c| c.first()) else {
+    let Some(choice) = result
+        .get("choices")
+        .and_then(Value::as_array)
+        .and_then(|c| c.first())
+    else {
         return (String::new(), false);
     };
     let truncated = choice.get("finish_reason").and_then(Value::as_str) == Some("length");
@@ -146,7 +165,12 @@ pub fn extract_openai_text(result: &Value) -> (String, bool) {
 /// `finish_reason == "length"`.
 fn openai_stream_chunk(chunk: &Value, on_stream: &dyn Fn(&str), parts: &mut Vec<String>) -> bool {
     let mut truncated = false;
-    for choice in chunk.get("choices").and_then(Value::as_array).into_iter().flatten() {
+    for choice in chunk
+        .get("choices")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+    {
         match choice.get("delta").and_then(|d| d.get("content")) {
             Some(Value::String(s)) => {
                 if !s.is_empty() {
@@ -156,7 +180,11 @@ fn openai_stream_chunk(chunk: &Value, on_stream: &dyn Fn(&str), parts: &mut Vec<
             }
             Some(Value::Array(items)) => {
                 for item in items {
-                    if let Some(t) = item.get("text").and_then(Value::as_str).filter(|t| !t.is_empty()) {
+                    if let Some(t) = item
+                        .get("text")
+                        .and_then(Value::as_str)
+                        .filter(|t| !t.is_empty())
+                    {
                         on_stream(t);
                         parts.push(t.to_string());
                     }
@@ -198,7 +226,11 @@ pub fn ocr_openai_compatible(
 ) -> Result<CloudOutput> {
     const PROVIDER: &str = "OpenAI-compatible";
     let base = base_url.trim().trim_end_matches('/');
-    let base = if base.is_empty() { OPENAI_BASE_URL } else { base };
+    let base = if base.is_empty() {
+        OPENAI_BASE_URL
+    } else {
+        base
+    };
     let url = format!("{base}/chat/completions");
     let p = RequestParams::from_settings(s);
     let mut payload = openai_payload(model, base, image, mime, s);
@@ -224,7 +256,8 @@ pub fn ocr_openai_compatible(
                 changed = true;
             }
         }
-        if status == 400 && lowered.contains("temperature") && payload.get("temperature").is_some() {
+        if status == 400 && lowered.contains("temperature") && payload.get("temperature").is_some()
+        {
             payload.as_object_mut().unwrap().remove("temperature");
             changed = true;
         }
@@ -241,7 +274,10 @@ pub fn ocr_openai_compatible(
     if resp.is_error() {
         return Err(error_from(PROVIDER, resp));
     }
-    let streaming = payload.get("stream").and_then(Value::as_bool).unwrap_or(false);
+    let streaming = payload
+        .get("stream")
+        .and_then(Value::as_bool)
+        .unwrap_or(false);
     let (text, truncated) = if streaming {
         read_openai_stream(resp, on_stream)?
     } else {
@@ -255,7 +291,10 @@ fn finish(text: &str, truncated: bool, max_tokens: u32) -> CloudOutput {
     if truncated {
         log::warn!("response was truncated at {max_tokens} tokens; consider raising max output tokens or reducing chunk height");
     }
-    CloudOutput { blocks: plain_text_to_blocks(text), truncated }
+    CloudOutput {
+        blocks: plain_text_to_blocks(text),
+        truncated,
+    }
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -283,12 +322,27 @@ pub fn gemini_payload(image: &[u8], mime: &str, s: &CloudSettings, thinking: boo
 pub fn extract_gemini_text(result: &Value) -> (String, bool) {
     let mut parts = Vec::new();
     let mut truncated = false;
-    for cand in result.get("candidates").and_then(Value::as_array).into_iter().flatten() {
+    for cand in result
+        .get("candidates")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+    {
         if cand.get("finishReason").and_then(Value::as_str) == Some("MAX_TOKENS") {
             truncated = true;
         }
-        for part in cand.get("content").and_then(|c| c.get("parts")).and_then(Value::as_array).into_iter().flatten() {
-            if let Some(t) = part.get("text").and_then(Value::as_str).filter(|t| !t.is_empty()) {
+        for part in cand
+            .get("content")
+            .and_then(|c| c.get("parts"))
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+        {
+            if let Some(t) = part
+                .get("text")
+                .and_then(Value::as_str)
+                .filter(|t| !t.is_empty())
+            {
                 parts.push(t.to_string());
             }
         }
@@ -322,12 +376,26 @@ pub fn ocr_gemini(
     const PROVIDER: &str = "Gemini";
     let p = RequestParams::from_settings(s);
     let base = ep.gemini_base.trim_end_matches('/');
-    let headers = [("Content-Type", "application/json".to_string()), ("x-goog-api-key", api_key.to_string())];
+    let headers = [
+        ("Content-Type", "application/json".to_string()),
+        ("x-goog-api-key", api_key.to_string()),
+    ];
     let post = |streaming: bool, thinking: bool| -> Result<Response> {
-        let method = if streaming { "streamGenerateContent" } else { "generateContent" };
+        let method = if streaming {
+            "streamGenerateContent"
+        } else {
+            "generateContent"
+        };
         let url = format!("{base}/models/{model}:{method}");
         let query: &[(&str, &str)] = if streaming { &[("alt", "sse")] } else { &[] };
-        http::post_json(PROVIDER, &url, &headers, query, &gemini_payload(image, mime, s, thinking), s.timeout_seconds)
+        http::post_json(
+            PROVIDER,
+            &url,
+            &headers,
+            query,
+            &gemini_payload(image, mime, s, thinking),
+            s.timeout_seconds,
+        )
     };
 
     if p.streaming {
@@ -397,14 +465,22 @@ fn read_anthropic_stream(resp: Response, on_stream: &dyn Fn(&str)) -> Result<(St
         Some("content_block_delta") => {
             let delta = chunk.get("delta");
             if delta.and_then(|d| d.get("type")).and_then(Value::as_str) == Some("text_delta") {
-                if let Some(t) = delta.and_then(|d| d.get("text")).and_then(Value::as_str).filter(|t| !t.is_empty()) {
+                if let Some(t) = delta
+                    .and_then(|d| d.get("text"))
+                    .and_then(Value::as_str)
+                    .filter(|t| !t.is_empty())
+                {
                     on_stream(t);
                     parts.push_str(t);
                 }
             }
         }
         Some("message_delta")
-            if chunk.get("delta").and_then(|d| d.get("stop_reason")).and_then(Value::as_str) == Some("max_tokens") =>
+            if chunk
+                .get("delta")
+                .and_then(|d| d.get("stop_reason"))
+                .and_then(Value::as_str)
+                == Some("max_tokens") =>
         {
             truncated = true;
         }
@@ -430,14 +506,28 @@ pub fn ocr_anthropic(
         ("anthropic-version", "2023-06-01".to_string()),
         ("Content-Type", "application/json".to_string()),
     ];
-    let mut resp = http::post_json(PROVIDER, &ep.anthropic_url, &headers, &[], &payload, s.timeout_seconds)?;
+    let mut resp = http::post_json(
+        PROVIDER,
+        &ep.anthropic_url,
+        &headers,
+        &[],
+        &payload,
+        s.timeout_seconds,
+    )?;
     if resp.status == 400 {
         // Some newer Claude models reject `temperature`; retry once without it.
         let (status, reason) = (resp.status, resp.reason.clone());
         let body = resp.text();
         if body.to_lowercase().contains("temperature") {
             payload.as_object_mut().unwrap().remove("temperature");
-            resp = http::post_json(PROVIDER, &ep.anthropic_url, &headers, &[], &payload, s.timeout_seconds)?;
+            resp = http::post_json(
+                PROVIDER,
+                &ep.anthropic_url,
+                &headers,
+                &[],
+                &payload,
+                s.timeout_seconds,
+            )?;
         } else {
             return Err(CloudError::Http {
                 provider: PROVIDER.into(),
@@ -466,31 +556,66 @@ pub fn vision_payload(image: &[u8]) -> Value {
 
 /// Blocks of a Cloud Vision `images:annotate` response (or the API error inside it).
 pub fn parse_vision_response(result: &Value) -> Result<Vec<String>> {
-    let first = result.get("responses").and_then(Value::as_array).and_then(|r| r.first());
-    if let Some(err) = first.and_then(|r| r.get("error")).and_then(Value::as_object).filter(|e| !e.is_empty()) {
-        let code = err.get("code").map(|c| c.to_string()).unwrap_or_else(|| "None".into());
+    let first = result
+        .get("responses")
+        .and_then(Value::as_array)
+        .and_then(|r| r.first());
+    if let Some(err) = first
+        .and_then(|r| r.get("error"))
+        .and_then(Value::as_object)
+        .filter(|e| !e.is_empty())
+    {
+        let code = err
+            .get("code")
+            .map(|c| c.to_string())
+            .unwrap_or_else(|| "None".into());
         let msg = err.get("message").and_then(Value::as_str).unwrap_or("None");
-        return Err(CloudError::Other(format!("Vision API error: [{code}] {msg}")));
+        return Err(CloudError::Other(format!(
+            "Vision API error: [{code}] {msg}"
+        )));
     }
-    let annotation = first.and_then(|r| r.get("fullTextAnnotation")).cloned().unwrap_or(Value::Object(Map::new()));
+    let annotation = first
+        .and_then(|r| r.get("fullTextAnnotation"))
+        .cloned()
+        .unwrap_or(Value::Object(Map::new()));
     Ok(annotation_to_html_blocks(&annotation))
 }
 
-pub fn ocr_google_cloud(ep: &Endpoints, api_key: &str, credentials_path: &str, image: &[u8], s: &CloudSettings) -> Result<CloudOutput> {
+pub fn ocr_google_cloud(
+    ep: &Endpoints,
+    api_key: &str,
+    credentials_path: &str,
+    image: &[u8],
+    s: &CloudSettings,
+) -> Result<CloudOutput> {
     const PROVIDER: &str = "Google Cloud Vision";
     let mut headers = vec![("Content-Type", "application/json".to_string())];
     let mut query: Vec<(&str, &str)> = Vec::new();
     if !credentials_path.is_empty() {
-        let token = crate::auth::service_account_token(credentials_path, VISION_SCOPE, s.timeout_seconds.min(60))?;
+        let token = crate::auth::service_account_token(
+            credentials_path,
+            VISION_SCOPE,
+            s.timeout_seconds.min(60),
+        )?;
         headers.push(("Authorization", format!("Bearer {token}")));
     } else {
         query.push(("key", api_key));
     }
     let timeout = s.timeout_seconds.clamp(1, 60);
-    let resp = http::post_json(PROVIDER, &ep.vision_url, &headers, &query, &vision_payload(image), timeout)?;
+    let resp = http::post_json(
+        PROVIDER,
+        &ep.vision_url,
+        &headers,
+        &query,
+        &vision_payload(image),
+        timeout,
+    )?;
     if resp.is_error() {
         return Err(error_from(PROVIDER, resp));
     }
     let v = resp.json().map_err(CloudError::Other)?;
-    Ok(CloudOutput { blocks: parse_vision_response(&v)?, truncated: false })
+    Ok(CloudOutput {
+        blocks: parse_vision_response(&v)?,
+        truncated: false,
+    })
 }

@@ -21,7 +21,7 @@ mod runtime;
 pub use detector::{DbDetector, DetectorOptions, TextBox};
 pub use page::{bands, cut_lines, is_text_page, Line};
 pub use paragraphs::{join, join_pages, page_text, PageText};
-pub use reader::{LocalReader, PageResult, ReadOptions, ReadLine};
+pub use reader::{LocalReader, PageResult, ReadLine, ReadOptions};
 pub use recognizer::{CtcRecognizer, LineRecognizer, RecognizedLine};
 
 /// Errors from the local engine.
@@ -64,7 +64,10 @@ pub fn init_runtime(dylib: Option<&std::path::Path>) -> Result<()> {
 pub fn characters_from_dict(text: &str) -> Vec<String> {
     let text = text.strip_prefix('\u{feff}').unwrap_or(text);
     let mut out = vec!["blank".to_string()];
-    out.extend(text.lines().map(|l| l.trim_end_matches(['\r', '\n']).to_string()));
+    out.extend(
+        text.lines()
+            .map(|l| l.trim_end_matches(['\r', '\n']).to_string()),
+    );
     out.push(" ".to_string());
     out
 }
@@ -72,12 +75,17 @@ pub fn characters_from_dict(text: &str) -> Vec<String> {
 /// The character list from a Hugging Face `preprocessor_config.json` with a `character_list`
 /// array (Qota-OCR style): used as is, with a trailing `" "` added if missing.
 pub fn characters_from_preprocessor_config(json: &str) -> Result<Vec<String>> {
-    let value: serde_json::Value = serde_json::from_str(json)
-        .map_err(|e| EngineError::Model(format!("preprocessor_config.json is not valid JSON: {e}")))?;
+    let value: serde_json::Value = serde_json::from_str(json).map_err(|e| {
+        EngineError::Model(format!("preprocessor_config.json is not valid JSON: {e}"))
+    })?;
     let mut list: Vec<String> = value
         .get("character_list")
         .and_then(|v| v.as_array())
-        .map(|a| a.iter().filter_map(|v| v.as_str().map(str::to_string)).collect())
+        .map(|a| {
+            a.iter()
+                .filter_map(|v| v.as_str().map(str::to_string))
+                .collect()
+        })
         .unwrap_or_default();
     if list.len() < 3 {
         return Err(EngineError::Model("the model has no character list".into()));
@@ -100,9 +108,11 @@ mod tests {
 
     #[test]
     fn preprocessor_config_list() {
-        let c = characters_from_preprocessor_config(r#"{"character_list":["blank","a","b"]}"#).unwrap();
+        let c =
+            characters_from_preprocessor_config(r#"{"character_list":["blank","a","b"]}"#).unwrap();
         assert_eq!(c, vec!["blank", "a", "b", " "]);
-        let c = characters_from_preprocessor_config(r#"{"character_list":["blank","a"," "]}"#).unwrap();
+        let c =
+            characters_from_preprocessor_config(r#"{"character_list":["blank","a"," "]}"#).unwrap();
         assert_eq!(c.len(), 3);
         assert!(characters_from_preprocessor_config(r#"{"x":1}"#).is_err());
         assert!(characters_from_preprocessor_config("nope").is_err());

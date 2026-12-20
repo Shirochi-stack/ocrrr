@@ -136,7 +136,10 @@ pub fn natural_cmp(a: &str, b: &str) -> Ordering {
                         return ord;
                     }
                 } else {
-                    let (lx, ly) = (x.to_lowercase().next().unwrap_or(x), y.to_lowercase().next().unwrap_or(y));
+                    let (lx, ly) = (
+                        x.to_lowercase().next().unwrap_or(x),
+                        y.to_lowercase().next().unwrap_or(y),
+                    );
                     if lx != ly {
                         return lx.cmp(&ly);
                     }
@@ -152,7 +155,9 @@ pub fn natural_cmp(a: &str, b: &str) -> Ordering {
 /// recursively; each folder's files in natural order.
 pub fn walk_images(paths: &[PathBuf]) -> Vec<PathBuf> {
     fn walk(dir: &Path, out: &mut Vec<PathBuf>, depth: usize) {
-        let Ok(rd) = std::fs::read_dir(dir) else { return };
+        let Ok(rd) = std::fs::read_dir(dir) else {
+            return;
+        };
         let mut files = Vec::new();
         let mut dirs = Vec::new();
         for e in rd.flatten() {
@@ -163,7 +168,11 @@ pub fn walk_images(paths: &[PathBuf]) -> Vec<PathBuf> {
                 files.push(p);
             }
         }
-        let key = |p: &PathBuf| p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+        let key = |p: &PathBuf| {
+            p.file_name()
+                .map(|n| n.to_string_lossy().into_owned())
+                .unwrap_or_default()
+        };
         files.sort_by(|a, b| natural_cmp(&key(a), &key(b)));
         dirs.sort_by(|a, b| natural_cmp(&key(a), &key(b)));
         out.extend(files);
@@ -221,7 +230,11 @@ pub fn parse_progress(json: &str) -> Result<Vec<String>, String> {
     let mut done: Vec<String> = v
         .get("completed")
         .and_then(|c| c.as_array())
-        .map(|a| a.iter().filter_map(|x| x.as_str().map(str::to_string)).collect())
+        .map(|a| {
+            a.iter()
+                .filter_map(|x| x.as_str().map(str::to_string))
+                .collect()
+        })
         .unwrap_or_default();
     done.sort();
     Ok(done)
@@ -229,13 +242,21 @@ pub fn parse_progress(json: &str) -> Result<Vec<String>, String> {
 
 /// Result files of one job folder (no backups, no progress.json), natural order.
 pub fn result_files(job_dir: &Path) -> Vec<PathBuf> {
-    let Ok(rd) = std::fs::read_dir(job_dir) else { return Vec::new() };
+    let Ok(rd) = std::fs::read_dir(job_dir) else {
+        return Vec::new();
+    };
     let mut v: Vec<PathBuf> = rd
         .flatten()
         .map(|e| e.path())
         .filter(|p| {
-            let name = p.file_name().map(|n| n.to_string_lossy().to_lowercase()).unwrap_or_default();
-            let ext = p.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
+            let name = p
+                .file_name()
+                .map(|n| n.to_string_lossy().to_lowercase())
+                .unwrap_or_default();
+            let ext = p
+                .extension()
+                .map(|e| e.to_string_lossy().to_lowercase())
+                .unwrap_or_default();
             p.is_file()
                 && RESULT_EXTS.contains(&ext.as_str())
                 && name != "progress.json"
@@ -255,7 +276,9 @@ pub fn result_files(job_dir: &Path) -> Vec<PathBuf> {
 /// (job name, job dir, files) for each job under `<output>/OCR Results`.
 pub fn list_jobs(output_dir: &Path) -> Vec<(String, PathBuf, Vec<PathBuf>)> {
     let root = output_dir.join(RESULTS_DIR_NAME);
-    let Ok(rd) = std::fs::read_dir(&root) else { return Vec::new() };
+    let Ok(rd) = std::fs::read_dir(&root) else {
+        return Vec::new();
+    };
     let mut jobs: Vec<(String, PathBuf, Vec<PathBuf>)> = rd
         .flatten()
         .filter(|e| e.path().is_dir())
@@ -272,7 +295,12 @@ pub fn list_jobs(output_dir: &Path) -> Vec<(String, PathBuf, Vec<PathBuf>)> {
 
 /// MIME type from an image path (png / jpeg / webp / gif / bmp).
 pub fn mime_for(path: &Path) -> &'static str {
-    match path.extension().and_then(|e| e.to_str()).map(|e| e.to_ascii_lowercase()).as_deref() {
+    match path
+        .extension()
+        .and_then(|e| e.to_str())
+        .map(|e| e.to_ascii_lowercase())
+        .as_deref()
+    {
         Some("jpg") | Some("jpeg") => "image/jpeg",
         Some("webp") => "image/webp",
         Some("gif") => "image/gif",
@@ -330,7 +358,10 @@ mod tests {
             std::fs::write(dir.join(f), b"x").unwrap();
         }
         let found = walk_images(std::slice::from_ref(&dir));
-        let names: Vec<String> = found.iter().map(|p| p.file_name().unwrap().to_string_lossy().into_owned()).collect();
+        let names: Vec<String> = found
+            .iter()
+            .map(|p| p.file_name().unwrap().to_string_lossy().into_owned())
+            .collect();
         assert_eq!(names, vec!["2.png", "10.png", "z.webp"]);
         // a plain non-image file given directly is ignored, an image file is kept
         assert!(walk_images(&[dir.join("notes.txt")]).is_empty());
@@ -361,14 +392,25 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
         let job = dir.join("OCR Results").join("job1");
         std::fs::create_dir_all(&job).unwrap();
-        for f in ["2.html", "10.html", "progress.json", "2_backup.html", "x.bak", "job1.epub"] {
+        for f in [
+            "2.html",
+            "10.html",
+            "progress.json",
+            "2_backup.html",
+            "x.bak",
+            "job1.epub",
+        ] {
             std::fs::write(job.join(f), b"x").unwrap();
         }
         std::fs::create_dir_all(dir.join("OCR Results").join("empty")).unwrap();
         let jobs = list_jobs(&dir);
         assert_eq!(jobs.len(), 1);
         assert_eq!(jobs[0].0, "job1");
-        let names: Vec<_> = jobs[0].2.iter().map(|p| p.file_name().unwrap().to_string_lossy().into_owned()).collect();
+        let names: Vec<_> = jobs[0]
+            .2
+            .iter()
+            .map(|p| p.file_name().unwrap().to_string_lossy().into_owned())
+            .collect();
         assert_eq!(names, vec!["2.html", "10.html"]);
         assert_eq!(results_dir(&dir, "job1"), job);
         let _ = std::fs::remove_dir_all(&dir);

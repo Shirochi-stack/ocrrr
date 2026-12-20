@@ -44,7 +44,13 @@ pub struct DetectorOptions {
 
 impl Default for DetectorOptions {
     fn default() -> Self {
-        Self { limit_side_len: 960, thresh: 0.3, box_thresh: 0.5, unclip_ratio: 1.6, max_candidates: 1000 }
+        Self {
+            limit_side_len: 960,
+            thresh: 0.3,
+            box_thresh: 0.5,
+            unclip_ratio: 1.6,
+            max_candidates: 1000,
+        }
     }
 }
 
@@ -65,7 +71,11 @@ impl DbDetector {
             .first()
             .map(|i| i.name().to_string())
             .ok_or_else(|| EngineError::Model("the detector model has no input".into()))?;
-        Ok(Self { session: Mutex::new(session), input, options })
+        Ok(Self {
+            session: Mutex::new(session),
+            input,
+            options,
+        })
     }
 
     /// Text boxes in reading order (top to bottom, then left to right).
@@ -75,7 +85,11 @@ impl DbDetector {
             return Ok(Vec::new());
         }
         let (rw, rh) = resized_size(w, h, self.options.limit_side_len);
-        let resized = if (rw, rh) == (w, h) { image.clone() } else { imageops::resize(image, rw, rh, imageops::FilterType::Triangle) };
+        let resized = if (rw, rh) == (w, h) {
+            image.clone()
+        } else {
+            imageops::resize(image, rw, rh, imageops::FilterType::Triangle)
+        };
         let (rw_u, rh_u) = (rw as usize, rh as usize);
         let plane = rw_u * rh_u;
         let mut data = vec![0f32; 3 * plane];
@@ -90,11 +104,21 @@ impl DbDetector {
             let outputs = session.run(ort::inputs![self.input.as_str() => tensor])?;
             let (shape, values) = outputs[0].try_extract_tensor::<f32>()?;
             if values.len() < plane {
-                return Err(EngineError::Model(format!("unexpected detector output shape {:?}", &**shape)));
+                return Err(EngineError::Model(format!(
+                    "unexpected detector output shape {:?}",
+                    &**shape
+                )));
             }
             values[values.len() - plane..].to_vec()
         };
-        let boxes = boxes_from_map(&prob, rw_u, rh_u, &self.options, (w as f32 / rw as f32, h as f32 / rh as f32), (w, h));
+        let boxes = boxes_from_map(
+            &prob,
+            rw_u,
+            rh_u,
+            &self.options,
+            (w as f32 / rw as f32, h as f32 / rh as f32),
+            (w, h),
+        );
         Ok(order_boxes(boxes))
     }
 }
@@ -102,7 +126,11 @@ impl DbDetector {
 /// The size the image is detected at: long side at most `limit`, both sides multiples of 32.
 pub fn resized_size(w: u32, h: u32, limit: u32) -> (u32, u32) {
     let long = w.max(h);
-    let ratio = if long > limit { limit as f64 / long as f64 } else { 1.0 };
+    let ratio = if long > limit {
+        limit as f64 / long as f64
+    } else {
+        1.0
+    };
     let snap = |v: u32| (((v as f64 * ratio) / 32.0).round() as u32).max(1) * 32;
     (snap(w), snap(h))
 }
@@ -121,7 +149,12 @@ struct Rect {
 impl Rect {
     fn corners(&self) -> [(f64, f64); 4] {
         let v = (-self.u.1, self.u.0);
-        let p = |s: f64, t: f64| (self.c.0 + self.u.0 * self.a * s + v.0 * self.b * t, self.c.1 + self.u.1 * self.a * s + v.1 * self.b * t);
+        let p = |s: f64, t: f64| {
+            (
+                self.c.0 + self.u.0 * self.a * s + v.0 * self.b * t,
+                self.c.1 + self.u.1 * self.a * s + v.1 * self.b * t,
+            )
+        };
         [p(-1.0, -1.0), p(1.0, -1.0), p(1.0, 1.0), p(-1.0, 1.0)]
     }
 
@@ -146,9 +179,15 @@ fn convex_hull(mut pts: Vec<(f64, f64)>) -> Vec<(f64, f64)> {
     let mut hull: Vec<(f64, f64)> = Vec::new();
     for pass in 0..2 {
         let start = hull.len();
-        let iter: Box<dyn Iterator<Item = &(f64, f64)>> = if pass == 0 { Box::new(pts.iter()) } else { Box::new(pts.iter().rev()) };
+        let iter: Box<dyn Iterator<Item = &(f64, f64)>> = if pass == 0 {
+            Box::new(pts.iter())
+        } else {
+            Box::new(pts.iter().rev())
+        };
         for &p in iter {
-            while hull.len() >= start + 2 && cross(hull[hull.len() - 2], hull[hull.len() - 1], p) <= 0.0 {
+            while hull.len() >= start + 2
+                && cross(hull[hull.len() - 2], hull[hull.len() - 1], p) <= 0.0
+            {
                 hull.pop();
             }
             hull.push(p);
@@ -163,7 +202,14 @@ fn min_area_rect(points: Vec<(f64, f64)>) -> Option<Rect> {
     let hull = convex_hull(points);
     match hull.len() {
         0 => return None,
-        1 => return Some(Rect { c: hull[0], u: (1.0, 0.0), a: 0.0, b: 0.0 }),
+        1 => {
+            return Some(Rect {
+                c: hull[0],
+                u: (1.0, 0.0),
+                a: 0.0,
+                b: 0.0,
+            })
+        }
         _ => {}
     }
     let mut best: Option<(f64, Rect)> = None;
@@ -187,7 +233,15 @@ fn min_area_rect(points: Vec<(f64, f64)>) -> Option<Rect> {
         let area = (umax - umin) * (vmax - vmin);
         if best.as_ref().is_none_or(|(a, _)| area < *a - 1e-9) {
             let (cu, cv) = ((umin + umax) / 2.0, (vmin + vmax) / 2.0);
-            best = Some((area, Rect { c: (cu * u.0 + cv * v.0, cu * u.1 + cv * v.1), u, a: (umax - umin) / 2.0, b: (vmax - vmin) / 2.0 }));
+            best = Some((
+                area,
+                Rect {
+                    c: (cu * u.0 + cv * v.0, cu * u.1 + cv * v.1),
+                    u,
+                    a: (umax - umin) / 2.0,
+                    b: (vmax - vmin) / 2.0,
+                },
+            ));
         }
     }
     best.map(|(_, r)| r)
@@ -205,7 +259,8 @@ fn components(mask: &[bool], w: usize, h: usize) -> Vec<(Vec<(f64, f64)>, usize)
         seen[start] = true;
         stack.push(start);
         // Per-row extremes (min x, max x), keyed by y.
-        let mut rows: std::collections::BTreeMap<usize, (usize, usize)> = std::collections::BTreeMap::new();
+        let mut rows: std::collections::BTreeMap<usize, (usize, usize)> =
+            std::collections::BTreeMap::new();
         let mut count = 0usize;
         while let Some(i) = stack.pop() {
             let (x, y) = (i % w, i / w);
@@ -238,7 +293,14 @@ fn components(mask: &[bool], w: usize, h: usize) -> Vec<(Vec<(f64, f64)>, usize)
 }
 
 /// Boxes from a DB probability map (`w` x `h`), mapped back to the image by `scale`.
-fn boxes_from_map(prob: &[f32], w: usize, h: usize, o: &DetectorOptions, scale: (f32, f32), size: (u32, u32)) -> Vec<TextBox> {
+fn boxes_from_map(
+    prob: &[f32],
+    w: usize,
+    h: usize,
+    o: &DetectorOptions,
+    scale: (f32, f32),
+    size: (u32, u32),
+) -> Vec<TextBox> {
     let mask: Vec<bool> = prob.iter().map(|&p| p > o.thresh).collect();
     let mut comps = components(&mask, w, h);
     // Biggest first so the candidate limit drops specks, not text.
@@ -246,16 +308,40 @@ fn boxes_from_map(prob: &[f32], w: usize, h: usize, o: &DetectorOptions, scale: 
     comps.truncate(o.max_candidates);
     let mut boxes = Vec::new();
     for (pts, _) in comps {
-        let Some(rect) = min_area_rect(pts) else { continue };
+        let Some(rect) = min_area_rect(pts) else {
+            continue;
+        };
         if (2.0 * rect.a).min(2.0 * rect.b) < 3.0 {
             continue;
         }
         // Box score: mean probability inside the rectangle.
         let corners = rect.corners();
-        let x0 = corners.iter().map(|p| p.0).fold(f64::MAX, f64::min).floor().max(0.0) as usize;
-        let x1 = (corners.iter().map(|p| p.0).fold(f64::MIN, f64::max).ceil().max(0.0) as usize).min(w - 1);
-        let y0 = corners.iter().map(|p| p.1).fold(f64::MAX, f64::min).floor().max(0.0) as usize;
-        let y1 = (corners.iter().map(|p| p.1).fold(f64::MIN, f64::max).ceil().max(0.0) as usize).min(h - 1);
+        let x0 = corners
+            .iter()
+            .map(|p| p.0)
+            .fold(f64::MAX, f64::min)
+            .floor()
+            .max(0.0) as usize;
+        let x1 = (corners
+            .iter()
+            .map(|p| p.0)
+            .fold(f64::MIN, f64::max)
+            .ceil()
+            .max(0.0) as usize)
+            .min(w - 1);
+        let y0 = corners
+            .iter()
+            .map(|p| p.1)
+            .fold(f64::MAX, f64::min)
+            .floor()
+            .max(0.0) as usize;
+        let y1 = (corners
+            .iter()
+            .map(|p| p.1)
+            .fold(f64::MIN, f64::max)
+            .ceil()
+            .max(0.0) as usize)
+            .min(h - 1);
         let (mut sum, mut n) = (0f64, 0usize);
         for y in y0..=y1 {
             for x in x0..=x1 {
@@ -272,7 +358,11 @@ fn boxes_from_map(prob: &[f32], w: usize, h: usize, o: &DetectorOptions, scale: 
         // Unclip: grow by area * ratio / perimeter on every side (the offset of a rectangle).
         let (side_a, side_b) = (2.0 * rect.a, 2.0 * rect.b);
         let d = side_a * side_b * o.unclip_ratio as f64 / (2.0 * (side_a + side_b));
-        let grown = Rect { a: rect.a + d, b: rect.b + d, ..rect };
+        let grown = Rect {
+            a: rect.a + d,
+            b: rect.b + d,
+            ..rect
+        };
         if (2.0 * grown.a).min(2.0 * grown.b) < 5.0 {
             continue;
         }
@@ -311,7 +401,12 @@ pub fn group_into_lines(boxes: &[TextBox]) -> Vec<Vec<usize>> {
     }
     let bounds: Vec<_> = boxes.iter().map(|b| b.bounds()).collect();
     let mut order: Vec<usize> = (0..boxes.len()).collect();
-    order.sort_by(|&a, &b| bounds[a].1.total_cmp(&bounds[b].1).then(bounds[a].0.total_cmp(&bounds[b].0)));
+    order.sort_by(|&a, &b| {
+        bounds[a]
+            .1
+            .total_cmp(&bounds[b].1)
+            .then(bounds[a].0.total_cmp(&bounds[b].0))
+    });
     let mut groups: Vec<Group> = Vec::new();
     for i in order {
         let (_, top, _, bottom) = bounds[i];
@@ -332,14 +427,19 @@ pub fn group_into_lines(boxes: &[TextBox]) -> Vec<Vec<usize>> {
                 group.bottom = (group.bottom * n + bottom) / (n + 1.0);
                 group.members.push(i);
             }
-            None => groups.push(Group { members: vec![i], top, bottom }),
+            None => groups.push(Group {
+                members: vec![i],
+                top,
+                bottom,
+            }),
         }
     }
     groups.sort_by(|a, b| a.top.total_cmp(&b.top));
     groups
         .into_iter()
         .map(|mut g| {
-            g.members.sort_by(|&a, &b| bounds[a].0.total_cmp(&bounds[b].0));
+            g.members
+                .sort_by(|&a, &b| bounds[a].0.total_cmp(&bounds[b].0));
             g.members
         })
         .collect()
@@ -397,7 +497,8 @@ fn sample(image: &RgbImage, x: f64, y: f64) -> [u8; 3] {
     let px = |xx: usize, yy: usize, c: usize| raw[(yy * w + xx) * 3 + c] as f64;
     let mut out = [0u8; 3];
     for (c, o) in out.iter_mut().enumerate() {
-        let v = (px(x0, y0, c) * (1.0 - fx) + px(x1, y0, c) * fx) * (1.0 - fy) + (px(x0, y1, c) * (1.0 - fx) + px(x1, y1, c) * fx) * fy;
+        let v = (px(x0, y0, c) * (1.0 - fx) + px(x1, y0, c) * fx) * (1.0 - fy)
+            + (px(x0, y1, c) * (1.0 - fx) + px(x1, y1, c) * fx) * fy;
         *o = v.round().clamp(0.0, 255.0) as u8;
     }
     out
@@ -424,7 +525,14 @@ pub fn crop_box(image: &RgbImage, b: &TextBox) -> RgbImage {
         }),
         None => {
             let (l, t, r, bt) = b.bounds();
-            imageops::crop_imm(image, l as u32, t as u32, ((r - l) as u32).max(1), ((bt - t) as u32).max(1)).to_image()
+            imageops::crop_imm(
+                image,
+                l as u32,
+                t as u32,
+                ((r - l) as u32).max(1),
+                ((bt - t) as u32).max(1),
+            )
+            .to_image()
         }
     };
     if out.height() as f64 >= 1.5 * out.width() as f64 {
@@ -439,7 +547,10 @@ mod tests {
     use super::*;
 
     fn rect_box(l: f32, t: f32, r: f32, b: f32) -> TextBox {
-        TextBox { points: [(l, t), (r, t), (r, b), (l, b)], score: 0.9 }
+        TextBox {
+            points: [(l, t), (r, t), (r, b), (l, b)],
+            score: 0.9,
+        }
     }
 
     #[test]
@@ -453,7 +564,9 @@ mod tests {
 
     #[test]
     fn min_rect_of_axis_aligned_blob() {
-        let pts: Vec<(f64, f64)> = (10..=50).flat_map(|x| (20..=30).map(move |y| (x as f64, y as f64))).collect();
+        let pts: Vec<(f64, f64)> = (10..=50)
+            .flat_map(|x| (20..=30).map(move |y| (x as f64, y as f64)))
+            .collect();
         let r = min_area_rect(pts).unwrap();
         assert!((2.0 * r.a.max(r.b) - 40.0).abs() < 1e-6);
         assert!((2.0 * r.a.min(r.b) - 10.0).abs() < 1e-6);
@@ -463,7 +576,10 @@ mod tests {
     #[test]
     fn min_rect_of_rotated_blob() {
         // A 60x10 bar rotated 30 degrees.
-        let (s, c) = (30f64.to_radians().sin_cos().0, 30f64.to_radians().sin_cos().1);
+        let (s, c) = (
+            30f64.to_radians().sin_cos().0,
+            30f64.to_radians().sin_cos().1,
+        );
         let mut pts = Vec::new();
         for i in 0..=60 {
             for j in 0..=10 {
@@ -505,7 +621,11 @@ mod tests {
         assert_eq!(boxes.len(), 2, "{boxes:?}");
         let (l, t, r, b) = boxes[0].bounds();
         // 12 high text grows by area*1.6/perimeter on every side.
-        assert!(l < 10.0 && r > 99.0 && t < 20.0 && b > 31.0, "{:?}", boxes[0]);
+        assert!(
+            l < 10.0 && r > 99.0 && t < 20.0 && b > 31.0,
+            "{:?}",
+            boxes[0]
+        );
         assert!(boxes[0].score > 0.85);
         assert!(boxes[1].bounds().1 > boxes[0].bounds().3);
     }
@@ -535,8 +655,16 @@ mod tests {
         // Counter-clockwise: the top-left of the source ends at the bottom-left.
         assert_eq!(v.get_pixel(0, 9).0, [20, 40, 0]);
         // A rotated quad (45 degrees) becomes upright.
-        let q = TextBox { points: [(50.0, 20.0), (70.0, 40.0), (56.0, 54.0), (36.0, 34.0)], score: 1.0 };
+        let q = TextBox {
+            points: [(50.0, 20.0), (70.0, 40.0), (56.0, 54.0), (36.0, 34.0)],
+            score: 1.0,
+        };
         let c = crop_box(&img, &q);
-        assert!((c.width() as i32 - 28).abs() <= 1 && (c.height() as i32 - 19).abs() <= 1, "{}x{}", c.width(), c.height());
+        assert!(
+            (c.width() as i32 - 28).abs() <= 1 && (c.height() as i32 - 19).abs() <= 1,
+            "{}x{}",
+            c.width(),
+            c.height()
+        );
     }
 }

@@ -13,7 +13,7 @@ use anyhow::{anyhow, bail, Context, Result};
 use clap::error::ErrorKind;
 use clap::{CommandFactory, Parser};
 
-use ocrrr_core::{ModelChoice, Event, LocalOcr};
+use ocrrr_core::{Event, LocalOcr, ModelChoice};
 use ocrrr_models::ModelStore;
 
 use cli::{build_job, results_dir, Args};
@@ -34,7 +34,11 @@ fn main() -> ExitCode {
 }
 
 fn model_store(args: &Args) -> ModelStore {
-    ModelStore::new(args.models_dir.clone().unwrap_or_else(ModelStore::default_root))
+    ModelStore::new(
+        args.models_dir
+            .clone()
+            .unwrap_or_else(ModelStore::default_root),
+    )
 }
 
 fn run(args: Args) -> Result<u8> {
@@ -60,7 +64,10 @@ fn run(args: Args) -> Result<u8> {
 
     if args.inputs.is_empty() {
         Args::command()
-            .error(ErrorKind::MissingRequiredArgument, "no input given: pass image files or folders (see --help)")
+            .error(
+                ErrorKind::MissingRequiredArgument,
+                "no input given: pass image files or folders (see --help)",
+            )
             .exit();
     }
     for p in &args.inputs {
@@ -71,11 +78,19 @@ fn run(args: Args) -> Result<u8> {
 
     let job = build_job(&args)?;
     let streaming = matches!(job.config.model, ModelChoice::Cloud(_)) && job.config.cloud.streaming;
-    let reporter = Reporter::new(args.quiet, args.json_events, args.verbose, streaming && !args.chunks_only && !args.dry_run && !args.cleanup_only);
+    let reporter = Reporter::new(
+        args.quiet,
+        args.json_events,
+        args.verbose,
+        streaming && !args.chunks_only && !args.dry_run && !args.cleanup_only,
+    );
 
     let images = ocrrr_core::collect_images(&job.inputs);
     if images.is_empty() {
-        bail!("no images found in the given inputs (extensions: {})", ocrrr_core::config::IMAGE_EXTS.join(", "));
+        bail!(
+            "no images found in the given inputs (extensions: {})",
+            ocrrr_core::config::IMAGE_EXTS.join(", ")
+        );
     }
     reporter.info(&format!("Found {} image(s)", images.len()));
     if args.verbose > 0 {
@@ -128,9 +143,20 @@ fn run(args: Args) -> Result<u8> {
         if reporter.is_json() {
             reporter.json_line(&serde_json::json!({"event": "chunks", "count": chunks.len()}));
         } else {
-            reporter.say(&format!("Wrote {} chunk(s) under {}", chunks.len(), job.output_dir.join(ocrrr_core::config::CHUNKS_DIR_NAME).join(&job.job_name).display()));
+            reporter.say(&format!(
+                "Wrote {} chunk(s) under {}",
+                chunks.len(),
+                job.output_dir
+                    .join(ocrrr_core::config::CHUNKS_DIR_NAME)
+                    .join(&job.job_name)
+                    .display()
+            ));
         }
-        return Ok(if cancel.load(Ordering::SeqCst) { EXIT_INTERRUPTED } else { 0 });
+        return Ok(if cancel.load(Ordering::SeqCst) {
+            EXIT_INTERRUPTED
+        } else {
+            0
+        });
     }
 
     let events = |ev: Event| reporter.handle(ev);
@@ -182,14 +208,24 @@ fn list_models(args: &Args, reporter: &Reporter) {
         reporter.json_line(&serde_json::json!({"event": "models", "local": l, "detectors": d, "cloud": cloud, "models_dir": store.root().to_string_lossy()}));
         return;
     }
-    println!("Local models (offline, ONNX) in {}:", store.root().display());
-    println!("  {:<24} {:<10} {:>9}  {:<34} languages", "key", "state", "size", "name");
+    println!(
+        "Local models (offline, ONNX) in {}:",
+        store.root().display()
+    );
+    println!(
+        "  {:<24} {:<10} {:>9}  {:<34} languages",
+        "key", "state", "size", "name"
+    );
     for m in local {
         let langs: Vec<&str> = m.languages.iter().map(|l| l.code()).collect();
         println!(
             "  {:<24} {:<10} {:>9}  {:<34} {}",
             m.key,
-            if store.is_installed(&m.key) { "installed" } else { "-" },
+            if store.is_installed(&m.key) {
+                "installed"
+            } else {
+                "-"
+            },
             human_size(m.size_hint),
             m.label,
             langs.join(",")
@@ -200,7 +236,11 @@ fn list_models(args: &Args, reporter: &Reporter) {
         println!(
             "  {:<24} {:<10} {:>9}  {}",
             d.key,
-            if store.is_installed(&d.key) { "installed" } else { "-" },
+            if store.is_installed(&d.key) {
+                "installed"
+            } else {
+                "-"
+            },
             human_size(d.size_hint),
             d.label
         );
@@ -214,10 +254,18 @@ fn list_models(args: &Args, reporter: &Reporter) {
 
 fn install_model(args: &Args, id: &str, reporter: &Reporter) -> Result<()> {
     let store = model_store(args);
-    let progress = |p: ocrrr_models::DownloadProgress| reporter.handle(Event::Download { file: p.file, done: p.done, total: p.total });
+    let progress = |p: ocrrr_models::DownloadProgress| {
+        reporter.handle(Event::Download {
+            file: p.file,
+            done: p.done,
+            total: p.total,
+        })
+    };
 
     if let Some(det) = ocrrr_models::detector_specs().iter().find(|d| d.key == id) {
-        let path = store.ensure_detector(det, &progress).map_err(|e| anyhow!("{e}"))?;
+        let path = store
+            .ensure_detector(det, &progress)
+            .map_err(|e| anyhow!("{e}"))?;
         reporter.finish();
         reporter.say(&format!("Installed {} -> {}", det.key, path.display()));
         return Ok(());
@@ -232,24 +280,35 @@ fn install_model(args: &Args, id: &str, reporter: &Reporter) -> Result<()> {
         ModelChoice::Auto => bail!("--install-model needs a model key or hf:<owner/name>, not \"auto\" (see --list-models)"),
         ModelChoice::Cloud(c) => bail!("{c:?} is not a local model (see --list-models)"),
     };
-    let rec = store.ensure_recognizer(&spec, &progress).map_err(|e| anyhow!("{e}"))?;
+    let rec = store
+        .ensure_recognizer(&spec, &progress)
+        .map_err(|e| anyhow!("{e}"))?;
     reporter.finish();
     if reporter.is_json() {
         reporter.json_line(&serde_json::json!({"event": "installed", "key": spec.key, "path": rec.model_path.to_string_lossy()}));
     } else {
-        reporter.say(&format!("Installed {} ({} characters) -> {}", spec.key, rec.characters.len(), rec.model_path.display()));
+        reporter.say(&format!(
+            "Installed {} ({} characters) -> {}",
+            spec.key,
+            rec.characters.len(),
+            rec.model_path.display()
+        ));
     }
     Ok(())
 }
 
 fn detect_language(args: &Args, image: &std::path::Path, reporter: &Reporter) -> Result<()> {
-    let img = image::open(image).with_context(|| format!("cannot read image {}", image.display()))?.to_rgb8();
+    let img = image::open(image)
+        .with_context(|| format!("cannot read image {}", image.display()))?
+        .to_rgb8();
     let ocr = LocalOcr::new(model_store(args), !args.no_detector);
     let events = |ev: Event| reporter.handle(ev);
     let lang = ocr.detect_language(&img, &events)?;
     reporter.finish();
     if reporter.is_json() {
-        reporter.json_line(&serde_json::json!({"event": "language", "code": lang.code(), "label": lang.label()}));
+        reporter.json_line(
+            &serde_json::json!({"event": "language", "code": lang.code(), "label": lang.label()}),
+        );
     } else {
         println!("{}", lang.code());
         reporter.verbose(&format!("({})", lang.label()));

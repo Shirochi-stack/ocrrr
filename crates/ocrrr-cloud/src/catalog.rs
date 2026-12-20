@@ -82,7 +82,16 @@ pub fn is_cloud_model(model: &str) -> bool {
         return true;
     }
     let l = m.to_lowercase();
-    const PREFIXES: &[&str] = &["gpt-", "gemini", "claude", "grok-", "lmstudio/", "ollama/", "openrouter/", "chatgpt-"];
+    const PREFIXES: &[&str] = &[
+        "gpt-",
+        "gemini",
+        "claude",
+        "grok-",
+        "lmstudio/",
+        "ollama/",
+        "openrouter/",
+        "chatgpt-",
+    ];
     if PREFIXES.iter().any(|p| l.starts_with(p)) {
         return true;
     }
@@ -116,7 +125,17 @@ mod tests {
         for m in cloud_models() {
             assert!(is_cloud_model(m), "{m}");
         }
-        for m in ["gpt-6", "gemini-9-pro", "claude-opus-9", "grok-5", "o3", "o4-mini", "lmstudio/x", "ollama/y", "openrouter/foo"] {
+        for m in [
+            "gpt-6",
+            "gemini-9-pro",
+            "claude-opus-9",
+            "grok-5",
+            "o3",
+            "o4-mini",
+            "lmstudio/x",
+            "ollama/y",
+            "openrouter/foo",
+        ] {
             assert!(is_cloud_model(m), "{m}");
         }
         for m in ["Auto", "paddleocr-latin", "", "ocean", "o"] {

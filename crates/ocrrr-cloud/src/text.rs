@@ -44,7 +44,9 @@ fn syllables() -> &'static HashSet<&'static str> {
 
 /// Escape `&`, `<`, `>` (exactly what the Python `_html_escape` did).
 pub fn html_escape(text: &str) -> String {
-    text.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;")
+    text.replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
 }
 
 /// True when `line` looks like a pinyin reading line (no CJK, no digits, tone marks or mostly
@@ -54,7 +56,10 @@ pub fn looks_like_pinyin_line(line: &str) -> bool {
         return false;
     }
     let normalized = line.to_lowercase().replace("u:", "ü").replace('v', "ü");
-    let tokens: Vec<&str> = pinyin_token_re().find_iter(&normalized).map(|m| m.as_str()).collect();
+    let tokens: Vec<&str> = pinyin_token_re()
+        .find_iter(&normalized)
+        .map(|m| m.as_str())
+        .collect();
     if tokens.is_empty() {
         return false;
     }
@@ -102,9 +107,10 @@ pub fn text_to_blocks(text: &str, opts: BlockOptions) -> Vec<String> {
         }
     };
     // Python `str.splitlines()` also breaks on lone \r, \v, \f, NEL and U+2028/2029.
-    let normalized = text
-        .replace("\r\n", "\n")
-        .replace(['\r', '\u{0b}', '\u{0c}', '\u{85}', '\u{2028}', '\u{2029}'], "\n");
+    let normalized = text.replace("\r\n", "\n").replace(
+        ['\r', '\u{0b}', '\u{0c}', '\u{85}', '\u{2028}', '\u{2029}'],
+        "\n",
+    );
     for raw in normalized.lines() {
         let line = raw.trim();
         if opts.skip_pinyin_lines && looks_like_pinyin_line(line) {
@@ -150,7 +156,10 @@ mod tests {
     #[test]
     fn blocks_split_on_blank_lines() {
         let b = plain_text_to_blocks("line one\nline <two>\n\n\npara two  \n");
-        assert_eq!(b, vec!["<p>line one<br>\nline &lt;two&gt;</p>", "<p>para two</p>"]);
+        assert_eq!(
+            b,
+            vec!["<p>line one<br>\nline &lt;two&gt;</p>", "<p>para two</p>"]
+        );
     }
 
     #[test]
@@ -163,7 +172,10 @@ mod tests {
     #[test]
     fn annotation() {
         let v = serde_json::json!({"text": "A\nB\n\nC"});
-        assert_eq!(annotation_to_html_blocks(&v), vec!["<p>A<br>\nB</p>", "<p>C</p>"]);
+        assert_eq!(
+            annotation_to_html_blocks(&v),
+            vec!["<p>A<br>\nB</p>", "<p>C</p>"]
+        );
         assert!(annotation_to_html_blocks(&serde_json::json!({})).is_empty());
     }
 
@@ -189,7 +201,10 @@ mod tests {
     #[test]
     fn skip_options() {
         let t = "nǐ hǎo\n你好\n\nkonnichi wa";
-        let o = BlockOptions { skip_pinyin_lines: true, skip_romanization_lines: true };
+        let o = BlockOptions {
+            skip_pinyin_lines: true,
+            skip_romanization_lines: true,
+        };
         assert_eq!(text_to_blocks(t, o), vec!["<p>你好</p>"]);
     }
 }

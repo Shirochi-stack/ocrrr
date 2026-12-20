@@ -7,7 +7,8 @@ use clap::{Parser, ValueEnum};
 
 use ocrrr_core::{CleanupRule, Job, Language, ModelChoice, OutputFormat, PipelineConfig};
 
-const ABOUT: &str = "ocrrr - batch OCR of images into structured text (local offline OCR by default; \
+const ABOUT: &str =
+    "ocrrr - batch OCR of images into structured text (local offline OCR by default; \
 optional Gemini, OpenAI-compatible, Claude, Google Cloud Vision, LM Studio and Ollama)";
 
 const LONG_ABOUT: &str = "\
@@ -152,7 +153,9 @@ pub enum OpenAiEffort {
 }
 
 fn value_name<T: ValueEnum>(v: T) -> String {
-    v.to_possible_value().map(|p| p.get_name().to_string()).unwrap_or_default()
+    v.to_possible_value()
+        .map(|p| p.get_name().to_string())
+        .unwrap_or_default()
 }
 
 #[derive(Debug, Parser)]
@@ -242,11 +245,21 @@ pub struct Args {
     pub batch_size: usize,
 
     /// Seconds before filling the next request slot
-    #[arg(long, default_value_t = 2.0, value_name = "SECS", allow_negative_numbers = true)]
+    #[arg(
+        long,
+        default_value_t = 2.0,
+        value_name = "SECS",
+        allow_negative_numbers = true
+    )]
     pub api_call_delay: f32,
 
     /// Model temperature (cloud)
-    #[arg(long, default_value_t = 0.0, value_name = "T", allow_negative_numbers = true)]
+    #[arg(
+        long,
+        default_value_t = 0.0,
+        value_name = "T",
+        allow_negative_numbers = true
+    )]
     pub temperature: f32,
 
     /// Max generated tokens per chunk/request (cloud)
@@ -363,7 +376,11 @@ pub fn parse_cleanup_json(text: &str) -> Result<Vec<CleanupRule>> {
     let data: serde_json::Value = serde_json::from_str(text).context("invalid JSON")?;
     let items = match &data {
         serde_json::Value::Array(a) => a.clone(),
-        serde_json::Value::Object(o) => o.get("replacements").and_then(|v| v.as_array()).cloned().unwrap_or_default(),
+        serde_json::Value::Object(o) => o
+            .get("replacements")
+            .and_then(|v| v.as_array())
+            .cloned()
+            .unwrap_or_default(),
         _ => bail!("expected a JSON list or an object with \"replacements\""),
     };
     Ok(items.iter().filter_map(rule_from).collect())
@@ -395,26 +412,41 @@ pub fn key_not_required(model: &str, base_url: &str) -> bool {
         return true;
     }
     let b = base_url.to_ascii_lowercase();
-    ["localhost", "127.0.0.1", "[::1]", "0.0.0.0"].iter().any(|h| b.contains(h))
+    ["localhost", "127.0.0.1", "[::1]", "0.0.0.0"]
+        .iter()
+        .any(|h| b.contains(h))
 }
 
 /// Name for results derived from the inputs: the first input folder, or the folder of the first file.
 pub fn derive_job_name(inputs: &[PathBuf]) -> String {
-    let Some(first) = inputs.first() else { return "ocrrr".into() };
+    let Some(first) = inputs.first() else {
+        return "ocrrr".into();
+    };
     let dir: PathBuf = if first.is_dir() || first.extension().is_none() {
         first.clone()
     } else {
         first.parent().map(Path::to_path_buf).unwrap_or_default()
     };
-    let dir = if dir.as_os_str().is_empty() { PathBuf::from(".") } else { dir };
+    let dir = if dir.as_os_str().is_empty() {
+        PathBuf::from(".")
+    } else {
+        dir
+    };
     let abs = std::fs::canonicalize(&dir).unwrap_or(dir);
-    abs.file_name().map(|n| n.to_string_lossy().to_string()).filter(|n| !n.is_empty()).unwrap_or_else(|| "ocrrr".into())
+    abs.file_name()
+        .map(|n| n.to_string_lossy().to_string())
+        .filter(|n| !n.is_empty())
+        .unwrap_or_else(|| "ocrrr".into())
 }
 
 /// Map the arguments onto a [`Job`], parsing `--model` with `parse_model`
 /// (`ModelChoice::parse` in production; a stub in tests, as the core stubs panic).
 /// `env` looks up environment variables (injectable for tests).
-pub fn build_job_with(args: &Args, parse_model: &dyn Fn(&str) -> ModelChoice, env: &dyn Fn(&str) -> Option<String>) -> Result<Job> {
+pub fn build_job_with(
+    args: &Args,
+    parse_model: &dyn Fn(&str) -> ModelChoice,
+    env: &dyn Fn(&str) -> Option<String>,
+) -> Result<Job> {
     let mut cfg = PipelineConfig {
         model: parse_model(&args.model),
         language: args.lang.language(),
@@ -436,14 +468,24 @@ pub fn build_job_with(args: &Args, parse_model: &dyn Fn(&str) -> ModelChoice, en
     // Cleanup rules: file first, then --replace pairs (as the Python did).
     let mut rules = Vec::new();
     if let Some(path) = &args.cleanup_file {
-        match std::fs::read_to_string(path).map_err(anyhow::Error::from).and_then(|t| parse_cleanup_json(&t)) {
+        match std::fs::read_to_string(path)
+            .map_err(anyhow::Error::from)
+            .and_then(|t| parse_cleanup_json(&t))
+        {
             Ok(r) => rules.extend(r),
-            Err(e) => eprintln!("Warning: could not load cleanup file {}: {e:#}", path.display()),
+            Err(e) => eprintln!(
+                "Warning: could not load cleanup file {}: {e:#}",
+                path.display()
+            ),
         }
     }
     for pair in args.replace.chunks(2) {
         if let [pattern, replacement] = pair {
-            rules.push(CleanupRule { pattern: pattern.clone(), replacement: replacement.clone(), enabled: true });
+            rules.push(CleanupRule {
+                pattern: pattern.clone(),
+                replacement: replacement.clone(),
+                enabled: true,
+            });
         }
     }
     cfg.cleanup_rules = rules;
@@ -484,26 +526,45 @@ pub fn build_job_with(args: &Args, parse_model: &dyn Fn(&str) -> ModelChoice, en
         c.api_key = key.unwrap_or_default();
         let is_vision = lower == ocrrr_cloud::GOOGLE_CLOUD_VISION_MODEL;
         if is_vision {
-            let cred = args.credentials.as_ref().map(|p| p.to_string_lossy().to_string()).or_else(|| env("GOOGLE_APPLICATION_CREDENTIALS"));
+            let cred = args
+                .credentials
+                .as_ref()
+                .map(|p| p.to_string_lossy().to_string())
+                .or_else(|| env("GOOGLE_APPLICATION_CREDENTIALS"));
             c.credentials_path = cred.unwrap_or_default();
         }
         let have_creds = is_vision && !c.credentials_path.is_empty();
         let processing = !args.chunks_only && !args.dry_run && !args.cleanup_only;
-        if processing && !key_not_required(model, &c.base_url) && c.api_key.is_empty() && !have_creds {
+        if processing
+            && !key_not_required(model, &c.base_url)
+            && c.api_key.is_empty()
+            && !have_creds
+        {
             bail!(
                 "no API key for {model}: pass --api-key KEY or set {}{}",
                 vars.join(" / "),
-                if is_vision { " (or --credentials / GOOGLE_APPLICATION_CREDENTIALS)" } else { "" }
+                if is_vision {
+                    " (or --credentials / GOOGLE_APPLICATION_CREDENTIALS)"
+                } else {
+                    ""
+                }
             );
         }
     } else if let Some(k) = &args.api_key {
         c.api_key = k.clone();
     }
 
-    let job_name = args.job_name.clone().filter(|n| !n.trim().is_empty()).unwrap_or_else(|| derive_job_name(&args.inputs));
+    let job_name = args
+        .job_name
+        .clone()
+        .filter(|n| !n.trim().is_empty())
+        .unwrap_or_else(|| derive_job_name(&args.inputs));
     Ok(Job {
         inputs: args.inputs.clone(),
-        output_dir: args.output_dir.clone().unwrap_or_else(|| PathBuf::from(".")),
+        output_dir: args
+            .output_dir
+            .clone()
+            .unwrap_or_else(|| PathBuf::from(".")),
         job_name,
         config: cfg,
     })
@@ -516,7 +577,9 @@ pub fn build_job(args: &Args) -> Result<Job> {
 
 /// `<output-dir>/OCR Results/<job-name>`.
 pub fn results_dir(job: &Job) -> PathBuf {
-    job.output_dir.join(ocrrr_core::config::RESULTS_DIR_NAME).join(&job.job_name)
+    job.output_dir
+        .join(ocrrr_core::config::RESULTS_DIR_NAME)
+        .join(&job.job_name)
 }
 
 #[cfg(test)]
@@ -540,8 +603,13 @@ mod tests {
 
     fn job(argv: &[&str], env: &[(&str, &str)]) -> Result<Job> {
         let a = parse(argv);
-        let env: Vec<(String, String)> = env.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect();
-        build_job_with(&a, &stub_model, &|k| env.iter().find(|(n, _)| n == k).map(|(_, v)| v.clone()))
+        let env: Vec<(String, String)> = env
+            .iter()
+            .map(|(k, v)| (k.to_string(), v.to_string()))
+            .collect();
+        build_job_with(&a, &stub_model, &|k| {
+            env.iter().find(|(n, _)| n == k).map(|(_, v)| v.clone())
+        })
     }
 
     #[test]
@@ -571,11 +639,44 @@ mod tests {
     fn flags_map_onto_config() {
         let j = job(
             &[
-                "a", "b.png", "--output-dir", "out", "--job-name", "J", "--lang", "zh-tw", "--no-detector", "--format", "md",
-                "--batch-size", "0", "--api-call-delay", "-3", "--no-resume", "--epub", "--skip-pinyin", "--skip-romanization",
-                "--cut-dedupe", "--use-chunks", "--dry-run", "--truncation-retries", "5", "--temperature", "0.4",
-                "--max-output-tokens", "100", "--no-streaming", "--thinking", "--gemini-thinking-level", "high",
-                "--openai-thinking-effort", "xhigh", "--prompt", "SYS", "--user-prompt", "USR",
+                "a",
+                "b.png",
+                "--output-dir",
+                "out",
+                "--job-name",
+                "J",
+                "--lang",
+                "zh-tw",
+                "--no-detector",
+                "--format",
+                "md",
+                "--batch-size",
+                "0",
+                "--api-call-delay",
+                "-3",
+                "--no-resume",
+                "--epub",
+                "--skip-pinyin",
+                "--skip-romanization",
+                "--cut-dedupe",
+                "--use-chunks",
+                "--dry-run",
+                "--truncation-retries",
+                "5",
+                "--temperature",
+                "0.4",
+                "--max-output-tokens",
+                "100",
+                "--no-streaming",
+                "--thinking",
+                "--gemini-thinking-level",
+                "high",
+                "--openai-thinking-effort",
+                "xhigh",
+                "--prompt",
+                "SYS",
+                "--user-prompt",
+                "USR",
             ],
             &[],
         )
@@ -589,7 +690,12 @@ mod tests {
         assert_eq!(c.output_format, OutputFormat::Md);
         assert_eq!(c.max_workers, 1);
         assert_eq!(c.api_call_delay_seconds, 0.0);
-        assert!(!c.resume_processing && c.export_epub && c.skip_pinyin_lines && c.skip_romanization_lines);
+        assert!(
+            !c.resume_processing
+                && c.export_epub
+                && c.skip_pinyin_lines
+                && c.skip_romanization_lines
+        );
         assert!(c.enable_dedupe && c.use_existing_chunks && c.dry_run);
         assert_eq!(c.truncation_retries, 5);
         assert!((c.cloud.temperature - 0.4).abs() < 1e-6);
@@ -606,15 +712,28 @@ mod tests {
         let a = parse(&["x", "--output_dir", "o", "--credentials-json", "c.json"]);
         assert_eq!(a.output_dir, Some(PathBuf::from("o")));
         assert_eq!(a.credentials, Some(PathBuf::from("c.json")));
-        parse(&["x", "--request-lock-microseconds", "50", "--lmstudio-url", "http://h/v1"]);
+        parse(&[
+            "x",
+            "--request-lock-microseconds",
+            "50",
+            "--lmstudio-url",
+            "http://h/v1",
+        ]);
     }
 
     #[test]
     fn replace_is_repeatable_pairs() {
-        let j = job(&["x", "--replace", "a+", "b", "--replace", "第\\d+页", ""], &[]).unwrap();
+        let j = job(
+            &["x", "--replace", "a+", "b", "--replace", "第\\d+页", ""],
+            &[],
+        )
+        .unwrap();
         let r = &j.config.cleanup_rules;
         assert_eq!(r.len(), 2);
-        assert_eq!((r[0].pattern.as_str(), r[0].replacement.as_str()), ("a+", "b"));
+        assert_eq!(
+            (r[0].pattern.as_str(), r[0].replacement.as_str()),
+            ("a+", "b")
+        );
         assert_eq!(r[1].replacement, "");
         assert!(r.iter().all(|r| r.enabled));
         assert!(Args::try_parse_from(["ocrrr", "x", "--replace", "only-one"]).is_err());
@@ -634,7 +753,18 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         let f = dir.join("rules.json");
         std::fs::write(&f, r#"{"replacements":[["p","q"]]}"#).unwrap();
-        let j = job(&["x", "--cleanup-file", f.to_str().unwrap(), "--replace", "m", "n"], &[]).unwrap();
+        let j = job(
+            &[
+                "x",
+                "--cleanup-file",
+                f.to_str().unwrap(),
+                "--replace",
+                "m",
+                "n",
+            ],
+            &[],
+        )
+        .unwrap();
         assert_eq!(j.config.cleanup_rules.len(), 2);
         assert_eq!(j.config.cleanup_rules[0].pattern, "p");
         std::fs::remove_dir_all(&dir).ok();
@@ -642,17 +772,37 @@ mod tests {
 
     #[test]
     fn cloud_key_from_flag_or_env() {
-        let j = job(&["x", "--model", "gemini-3.1-flash-lite", "--api-key", "K"], &[("GEMINI_API_KEY", "E")]).unwrap();
+        let j = job(
+            &["x", "--model", "gemini-3.1-flash-lite", "--api-key", "K"],
+            &[("GEMINI_API_KEY", "E")],
+        )
+        .unwrap();
         assert_eq!(j.config.cloud.api_key, "K");
-        let j = job(&["x", "--model", "gemini-3.1-flash-lite"], &[("OPENAI_API_KEY", "O"), ("GEMINI_API_KEY", "G")]).unwrap();
+        let j = job(
+            &["x", "--model", "gemini-3.1-flash-lite"],
+            &[("OPENAI_API_KEY", "O"), ("GEMINI_API_KEY", "G")],
+        )
+        .unwrap();
         assert_eq!(j.config.cloud.api_key, "G");
-        let j = job(&["x", "--model", "gpt-4o"], &[("OPENAI_API_KEY", "O"), ("OCRRR_API_KEY", "R")]).unwrap();
+        let j = job(
+            &["x", "--model", "gpt-4o"],
+            &[("OPENAI_API_KEY", "O"), ("OCRRR_API_KEY", "R")],
+        )
+        .unwrap();
         assert_eq!(j.config.cloud.api_key, "R");
-        let j = job(&["x", "--model", "claude-sonnet-4-5"], &[("ANTHROPIC_API_KEY", "A")]).unwrap();
+        let j = job(
+            &["x", "--model", "claude-sonnet-4-5"],
+            &[("ANTHROPIC_API_KEY", "A")],
+        )
+        .unwrap();
         assert_eq!(j.config.cloud.api_key, "A");
         let j = job(&["x", "--model", "grok-4"], &[("XAI_API_KEY", "X")]).unwrap();
         assert_eq!(j.config.cloud.api_key, "X");
-        let j = job(&["x", "--model", "google-cloud-vision"], &[("GOOGLE_APPLICATION_CREDENTIALS", "c.json")]).unwrap();
+        let j = job(
+            &["x", "--model", "google-cloud-vision"],
+            &[("GOOGLE_APPLICATION_CREDENTIALS", "c.json")],
+        )
+        .unwrap();
         assert_eq!(j.config.cloud.credentials_path, "c.json");
     }
 
@@ -663,7 +813,17 @@ mod tests {
         assert!(job(&["x", "--model", "gpt-4o", "--chunks-only"], &[]).is_ok());
         assert!(job(&["x", "--model", "lmstudio/default"], &[]).is_ok());
         assert!(job(&["x", "--model", "ollama/llama3.2-vision"], &[]).is_ok());
-        assert!(job(&["x", "--model", "m", "--base-url", "http://localhost:8080/v1"], &[]).is_ok());
+        assert!(job(
+            &[
+                "x",
+                "--model",
+                "m",
+                "--base-url",
+                "http://localhost:8080/v1"
+            ],
+            &[]
+        )
+        .is_ok());
         assert!(job(&["x", "--model", "ppocrv5-korean"], &[]).is_ok());
         assert!(job(&["x"], &[]).is_ok());
     }
@@ -672,9 +832,17 @@ mod tests {
     fn local_server_urls() {
         let j = job(&["x", "--model", "lmstudio/default"], &[]).unwrap();
         assert_eq!(j.config.cloud.base_url, ocrrr_cloud::LMSTUDIO_BASE_URL);
-        let j = job(&["x", "--model", "ollama/v", "--ollama-url", "http://o:1/v1"], &[]).unwrap();
+        let j = job(
+            &["x", "--model", "ollama/v", "--ollama-url", "http://o:1/v1"],
+            &[],
+        )
+        .unwrap();
         assert_eq!(j.config.cloud.base_url, "http://o:1/v1");
-        let j = job(&["x", "--model", "ollama/v", "--base-url", "http://b/v1"], &[]).unwrap();
+        let j = job(
+            &["x", "--model", "ollama/v", "--base-url", "http://b/v1"],
+            &[],
+        )
+        .unwrap();
         assert_eq!(j.config.cloud.base_url, "http://b/v1");
     }
 
@@ -685,10 +853,20 @@ mod tests {
         let j = job(&["x", "--model", "ppocrv5-korean", "--lang", "ko"], &[]).unwrap();
         assert_eq!(j.config.model, ModelChoice::Local("ppocrv5-korean".into()));
         for (code, lang) in [
-            ("auto", Language::Auto), ("ko", Language::Korean), ("ja", Language::Japanese), ("zh", Language::ChineseSimplified),
-            ("zh-tw", Language::ChineseTraditional), ("en", Language::English), ("latin", Language::Latin),
-            ("cyrillic", Language::Cyrillic), ("ar", Language::Arabic), ("el", Language::Greek), ("th", Language::Thai),
-            ("hi", Language::Devanagari), ("ta", Language::Tamil), ("te", Language::Telugu),
+            ("auto", Language::Auto),
+            ("ko", Language::Korean),
+            ("ja", Language::Japanese),
+            ("zh", Language::ChineseSimplified),
+            ("zh-tw", Language::ChineseTraditional),
+            ("en", Language::English),
+            ("latin", Language::Latin),
+            ("cyrillic", Language::Cyrillic),
+            ("ar", Language::Arabic),
+            ("el", Language::Greek),
+            ("th", Language::Thai),
+            ("hi", Language::Devanagari),
+            ("ta", Language::Tamil),
+            ("te", Language::Telugu),
         ] {
             let a = parse(&["x", "--lang", code]);
             assert_eq!(a.lang.language(), lang, "{code}");
@@ -707,13 +885,19 @@ mod tests {
     #[test]
     fn job_name_derivation() {
         assert_eq!(derive_job_name(&[PathBuf::from("some/dir/pages")]), "pages");
-        assert_eq!(derive_job_name(&[PathBuf::from("some/dir/page1.png")]), "dir");
+        assert_eq!(
+            derive_job_name(&[PathBuf::from("some/dir/page1.png")]),
+            "dir"
+        );
         assert_eq!(derive_job_name(&[]), "ocrrr");
     }
 
     #[test]
     fn results_dir_layout() {
         let j = job(&["in", "--output-dir", "o", "--job-name", "J"], &[]).unwrap();
-        assert_eq!(results_dir(&j), PathBuf::from("o").join("OCR Results").join("J"));
+        assert_eq!(
+            results_dir(&j),
+            PathBuf::from("o").join("OCR Results").join("J")
+        );
     }
 }

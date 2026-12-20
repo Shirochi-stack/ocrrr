@@ -39,7 +39,11 @@ fn percentile_from_histogram(histogram: &[u64; 256], percentile: f64) -> f64 {
 
 /// `_foreground_classifier`: `(threshold, dark_is_foreground)`, or `None` when the contrast is
 /// too low.
-fn foreground_classifier(histogram: &[u64; 256], low: Option<f64>, high: Option<f64>) -> Option<(f64, bool)> {
+fn foreground_classifier(
+    histogram: &[u64; 256],
+    low: Option<f64>,
+    high: Option<f64>,
+) -> Option<(f64, bool)> {
     let low = low.unwrap_or_else(|| percentile_from_histogram(histogram, 0.05));
     let high = high.unwrap_or_else(|| percentile_from_histogram(histogram, 0.95));
     let med = percentile_from_histogram(histogram, 0.50);
@@ -112,7 +116,8 @@ pub fn has_meaningful_foreground(image: &RgbImage, config: &PipelineConfig) -> b
         return false;
     }
     let fg = likely_ocr_foreground_pixels(image);
-    let required = (config.min_ocr_foreground_pixels as u64).max((w as f64 * h as f64 * config.min_ocr_foreground_ratio as f64) as u64);
+    let required = (config.min_ocr_foreground_pixels as u64)
+        .max((w as f64 * h as f64 * config.min_ocr_foreground_ratio as f64) as u64);
     fg >= required
 }
 
@@ -133,7 +138,12 @@ pub fn flatten_to_white(image: &DynamicImage) -> RgbImage {
 }
 
 /// `_find_smart_cut_points`.
-fn find_smart_cut_points(counts: &[u32], width: u32, total_height: u32, c: &PipelineConfig) -> Vec<u32> {
+fn find_smart_cut_points(
+    counts: &[u32],
+    width: u32,
+    total_height: u32,
+    c: &PipelineConfig,
+) -> Vec<u32> {
     let max_fg = (width as f64 * c.max_foreground_ratio as f64) as i64;
     let max_fg = max_fg.max(0) as u32;
     let total = total_height as usize;
@@ -173,7 +183,11 @@ fn find_smart_cut_points(counts: &[u32], width: u32, total_height: u32, c: &Pipe
             .min_by_key(|&cand| {
                 let lo = (cand as usize).saturating_sub(pad);
                 let hi = (cand as usize + pad + 1).min(total);
-                let window = if lo < hi { counts.get(lo..hi.min(counts.len())).unwrap_or(&[]) } else { &[] };
+                let window = if lo < hi {
+                    counts.get(lo..hi.min(counts.len())).unwrap_or(&[])
+                } else {
+                    &[]
+                };
                 let mx = window.iter().copied().max().unwrap_or(width);
                 (cand.abs_diff(target), mx)
             });
@@ -188,7 +202,13 @@ fn find_smart_cut_points(counts: &[u32], width: u32, total_height: u32, c: &Pipe
     for &cut in &cuts {
         let start = (cut as usize).saturating_sub(pad);
         let end = (cut as usize + pad + 1).min(total);
-        if start < end && counts.get(start..end.min(counts.len())).unwrap_or(&[]).iter().any(|&n| n > max_fg) {
+        if start < end
+            && counts
+                .get(start..end.min(counts.len()))
+                .unwrap_or(&[])
+                .iter()
+                .any(|&n| n > max_fg)
+        {
             return Vec::new();
         }
     }
@@ -211,7 +231,8 @@ pub fn smart_chunk_ranges(image: &RgbImage, config: &PipelineConfig) -> Vec<(u32
     let mut ends = cuts.clone();
     ends.push(h);
     let ranges: Vec<(u32, u32)> = starts.into_iter().zip(ends).collect();
-    let max_reasonable = (config.target_chunk_height * 2).max(config.target_chunk_height + config.min_chunk_height);
+    let max_reasonable =
+        (config.target_chunk_height * 2).max(config.target_chunk_height + config.min_chunk_height);
     if ranges.iter().any(|&(a, b)| b - a > max_reasonable) {
         return Vec::new();
     }
@@ -221,7 +242,8 @@ pub fn smart_chunk_ranges(image: &RgbImage, config: &PipelineConfig) -> Vec<(u32
 /// `_overlap_chunk_ranges`: fixed-height chunks overlapping by `overlap_percent` (80 px floor).
 pub fn overlap_chunk_ranges(total_height: u32, config: &PipelineConfig) -> Vec<(u32, u32)> {
     let target = config.target_chunk_height.max(1);
-    let overlap = ((target as f64 * (config.overlap_percent as f64 / 100.0)) as u32).max(config.min_overlap_pixels);
+    let overlap = ((target as f64 * (config.overlap_percent as f64 / 100.0)) as u32)
+        .max(config.min_overlap_pixels);
     let overlap = overlap.min(target - 1);
     let mut ranges = Vec::new();
     let mut start = 0u32;
@@ -292,7 +314,13 @@ pub fn split_image(image: &RgbImage, config: &PipelineConfig) -> (Vec<Chunk>, us
             skipped += 1;
             continue;
         }
-        chunks.push(Chunk { index: i + 1, name: chunk_name(i + 1), y0, y1, image: crop });
+        chunks.push(Chunk {
+            index: i + 1,
+            name: chunk_name(i + 1),
+            y0,
+            y1,
+            image: crop,
+        });
     }
     (chunks, skipped)
 }
@@ -333,12 +361,20 @@ pub fn fit_to_byte_limit(chunk: Chunk, max_bytes: u64) -> Vec<(Chunk, Vec<u8>)> 
 
 /// `_rechunk_truncated`: the row ranges (relative to the chunk) of 2-3 smaller sub-chunks.
 pub fn rechunk_ranges(height: u32, config: &PipelineConfig) -> Vec<(u32, u32)> {
-    let count = if height > config.target_chunk_height { 3 } else { 2 };
+    let count = if height > config.target_chunk_height {
+        3
+    } else {
+        2
+    };
     let sub = height / count;
     (0..count)
         .map(|i| {
             let a = i * sub;
-            let b = if i == count - 1 { height } else { (i + 1) * sub };
+            let b = if i == count - 1 {
+                height
+            } else {
+                (i + 1) * sub
+            };
             (a, b)
         })
         .collect()
@@ -363,7 +399,9 @@ mod tests {
     }
 
     fn lines(h: u32, pitch: u32) -> Vec<(u32, u32)> {
-        (0..h / pitch).map(|i| (i * pitch + 10, i * pitch + 30)).collect()
+        (0..h / pitch)
+            .map(|i| (i * pitch + 10, i * pitch + 30))
+            .collect()
     }
 
     #[test]
@@ -417,7 +455,10 @@ mod tests {
 
     #[test]
     fn smart_disabled_uses_overlap() {
-        let cfg = PipelineConfig { smart_line_chunking: false, ..PipelineConfig::default() };
+        let cfg = PipelineConfig {
+            smart_line_chunking: false,
+            ..PipelineConfig::default()
+        };
         let img = page(300, 3000, &lines(3000, 50));
         let r = chunk_ranges(&img, &cfg);
         assert_eq!(r[0], (0, 1200));
@@ -426,7 +467,10 @@ mod tests {
 
     #[test]
     fn blank_chunks_are_skipped_and_numbering_keeps_gaps() {
-        let cfg = PipelineConfig { smart_line_chunking: false, ..PipelineConfig::default() };
+        let cfg = PipelineConfig {
+            smart_line_chunking: false,
+            ..PipelineConfig::default()
+        };
         // text only in the first 200 rows and the last 200 rows
         let img = page(300, 3600, &[(10, 30), (3500, 3520)]);
         let (chunks, skipped) = split_image(&img, &cfg);
@@ -438,9 +482,18 @@ mod tests {
     #[test]
     fn meaningful_foreground() {
         let cfg = PipelineConfig::default();
-        assert!(!has_meaningful_foreground(&RgbImage::from_pixel(100, 100, Rgb([255, 255, 255])), &cfg));
-        assert!(!has_meaningful_foreground(&RgbImage::from_pixel(100, 100, Rgb([20, 20, 20])), &cfg));
-        assert!(has_meaningful_foreground(&page(200, 200, &[(50, 70)]), &cfg));
+        assert!(!has_meaningful_foreground(
+            &RgbImage::from_pixel(100, 100, Rgb([255, 255, 255])),
+            &cfg
+        ));
+        assert!(!has_meaningful_foreground(
+            &RgbImage::from_pixel(100, 100, Rgb([20, 20, 20])),
+            &cfg
+        ));
+        assert!(has_meaningful_foreground(
+            &page(200, 200, &[(50, 70)]),
+            &cfg
+        ));
         // light text on dark background counts too
         let mut dark = RgbImage::from_pixel(200, 200, Rgb([10, 10, 10]));
         for y in 50..70 {
@@ -484,7 +537,13 @@ mod tests {
             s = s.wrapping_mul(1664525).wrapping_add(1013904223);
             *p = Rgb([(s >> 24) as u8, (s >> 16) as u8, (s >> 8) as u8]);
         }
-        let chunk = Chunk { index: 1, name: chunk_name(1), y0: 100, y1: 500, image: img };
+        let chunk = Chunk {
+            index: 1,
+            name: chunk_name(1),
+            y0: 100,
+            y1: 500,
+            image: img,
+        };
         let full = encode_png(&chunk.image).len() as u64;
         let parts = fit_to_byte_limit(chunk, full / 3);
         assert!(parts.len() >= 4);
@@ -497,7 +556,10 @@ mod tests {
     fn rechunk_two_or_three() {
         let cfg = PipelineConfig::default();
         assert_eq!(rechunk_ranges(1000, &cfg), vec![(0, 500), (500, 1000)]);
-        assert_eq!(rechunk_ranges(1500, &cfg), vec![(0, 500), (500, 1000), (1000, 1500)]);
+        assert_eq!(
+            rechunk_ranges(1500, &cfg),
+            vec![(0, 500), (500, 1000), (1000, 1500)]
+        );
     }
 
     #[test]

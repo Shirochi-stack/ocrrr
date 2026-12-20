@@ -47,11 +47,24 @@ pub enum Event {
     /// Streamed model text for the current chunk.
     Stream(String),
     /// Images finished / total.
-    Progress { done: usize, total: usize },
+    Progress {
+        done: usize,
+        total: usize,
+    },
     /// A model file download in progress.
-    Download { file: String, done: u64, total: Option<u64> },
-    ImageDone { image: PathBuf, output: PathBuf },
-    ImageFailed { image: PathBuf, error: String },
+    Download {
+        file: String,
+        done: u64,
+        total: Option<u64>,
+    },
+    ImageDone {
+        image: PathBuf,
+        output: PathBuf,
+    },
+    ImageFailed {
+        image: PathBuf,
+        error: String,
+    },
 }
 
 #[derive(Debug, Clone, Default)]
@@ -96,7 +109,12 @@ pub fn collect_images(inputs: &[PathBuf]) -> Vec<PathBuf> {
                 .map(|e| e.path())
                 .filter(|p| p.is_file() && has_image_ext(p))
                 .collect();
-            files.sort_by(|a, b| natural_cmp(&a.file_name().unwrap_or_default().to_string_lossy(), &b.file_name().unwrap_or_default().to_string_lossy()));
+            files.sort_by(|a, b| {
+                natural_cmp(
+                    &a.file_name().unwrap_or_default().to_string_lossy(),
+                    &b.file_name().unwrap_or_default().to_string_lossy(),
+                )
+            });
             out.extend(files);
         } else if input.is_file() && has_image_ext(input) {
             out.push(input.clone());
@@ -108,7 +126,16 @@ pub fn collect_images(inputs: &[PathBuf]) -> Vec<PathBuf> {
 }
 
 fn sanitize_name(name: &str) -> String {
-    let s: String = name.chars().map(|c| if matches!(c, '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|') || c.is_control() { '_' } else { c }).collect();
+    let s: String = name
+        .chars()
+        .map(|c| {
+            if matches!(c, '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|') || c.is_control() {
+                '_'
+            } else {
+                c
+            }
+        })
+        .collect();
     s.trim().trim_matches('.').to_string()
 }
 
@@ -120,7 +147,11 @@ pub fn job_name(job: &Job) -> String {
         return explicit;
     }
     for input in &job.inputs {
-        let candidate = if input.is_dir() { input.file_name() } else { input.parent().and_then(|p| p.file_name()) };
+        let candidate = if input.is_dir() {
+            input.file_name()
+        } else {
+            input.parent().and_then(|p| p.file_name())
+        };
         if let Some(n) = candidate {
             let n = sanitize_name(&n.to_string_lossy());
             if !n.is_empty() {
@@ -136,11 +167,16 @@ pub fn results_dir(job: &Job) -> PathBuf {
 }
 
 pub fn chunks_dir(job: &Job, image_base: &str) -> PathBuf {
-    job.output_dir.join(CHUNKS_DIR_NAME).join(job_name(job)).join(image_base)
+    job.output_dir
+        .join(CHUNKS_DIR_NAME)
+        .join(job_name(job))
+        .join(image_base)
 }
 
 fn image_base(path: &Path) -> String {
-    path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_else(|| "image".into())
+    path.file_stem()
+        .map(|s| s.to_string_lossy().into_owned())
+        .unwrap_or_else(|| "image".into())
 }
 
 fn log(events: &(dyn Fn(Event) + Sync), msg: impl Into<String>) {
@@ -150,7 +186,11 @@ fn log(events: &(dyn Fn(Event) + Sync), msg: impl Into<String>) {
 fn load_image(path: &Path, config: &PipelineConfig) -> anyhow::Result<(RgbImage, u64)> {
     let size = std::fs::metadata(path).map(|m| m.len()).unwrap_or(0);
     let img = image::open(path).with_context(|| format!("cannot read image {}", path.display()))?;
-    let rgb = if config.flatten_to_white_background { chunking::flatten_to_white(&img) } else { img.to_rgb8() };
+    let rgb = if config.flatten_to_white_background {
+        chunking::flatten_to_white(&img)
+    } else {
+        img.to_rgb8()
+    };
     Ok((rgb, size))
 }
 
@@ -161,7 +201,13 @@ fn load_existing_chunks(dir: &Path) -> Vec<Chunk> {
         .flatten()
         .flatten()
         .map(|e| e.path())
-        .filter(|p| p.is_file() && p.extension().and_then(|e| e.to_str()).map(|e| e.eq_ignore_ascii_case("png")).unwrap_or(false))
+        .filter(|p| {
+            p.is_file()
+                && p.extension()
+                    .and_then(|e| e.to_str())
+                    .map(|e| e.eq_ignore_ascii_case("png"))
+                    .unwrap_or(false)
+        })
         .collect();
     files.sort_by(|a, b| natural_cmp(&a.to_string_lossy(), &b.to_string_lossy()));
     files
@@ -171,8 +217,18 @@ fn load_existing_chunks(dir: &Path) -> Vec<Chunk> {
             let img = image::open(p).ok()?.to_rgb8();
             let stem = p.file_stem()?.to_string_lossy().into_owned();
             let h = img.height();
-            let index = stem.rsplit('_').next().and_then(|n| n.parse::<usize>().ok()).unwrap_or(i + 1);
-            Some(Chunk { index, name: stem, y0: 0, y1: h, image: img })
+            let index = stem
+                .rsplit('_')
+                .next()
+                .and_then(|n| n.parse::<usize>().ok())
+                .unwrap_or(i + 1);
+            Some(Chunk {
+                index,
+                name: stem,
+                y0: 0,
+                y1: h,
+                image: img,
+            })
         })
         .collect()
 }
@@ -195,7 +251,10 @@ fn write_text_atomic(path: &Path, content: &str) -> std::io::Result<()> {
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent)?;
     }
-    let tmp = path.with_extension(format!("{}.tmp", path.extension().and_then(|e| e.to_str()).unwrap_or("out")));
+    let tmp = path.with_extension(format!(
+        "{}.tmp",
+        path.extension().and_then(|e| e.to_str()).unwrap_or("out")
+    ));
     std::fs::write(&tmp, content)?;
     std::fs::rename(&tmp, path)
 }
@@ -207,7 +266,10 @@ fn write_text_atomic(path: &Path, content: &str) -> std::io::Result<()> {
 #[derive(Debug, Clone)]
 pub enum ChunkText {
     /// Cloud model output: HTML blocks and whether the response hit the token cap.
-    Blocks { blocks: Vec<String>, truncated: bool },
+    Blocks {
+        blocks: Vec<String>,
+        truncated: bool,
+    },
     /// Local engine output: paragraphs, joined across chunks by the job.
     Page(PageResult),
 }
@@ -220,7 +282,12 @@ pub trait ChunkOcr: Sync {
         false
     }
     /// `png` is `Some` for remote engines.
-    fn ocr_chunk(&self, image: &RgbImage, png: Option<&[u8]>, events: &(dyn Fn(Event) + Sync)) -> anyhow::Result<ChunkText>;
+    fn ocr_chunk(
+        &self,
+        image: &RgbImage,
+        png: Option<&[u8]>,
+        events: &(dyn Fn(Event) + Sync),
+    ) -> anyhow::Result<ChunkText>;
 }
 
 /// Cloud / server LLM engine.
@@ -233,11 +300,21 @@ impl ChunkOcr for CloudEngine {
     fn is_remote(&self) -> bool {
         true
     }
-    fn ocr_chunk(&self, _image: &RgbImage, png: Option<&[u8]>, events: &(dyn Fn(Event) + Sync)) -> anyhow::Result<ChunkText> {
+    fn ocr_chunk(
+        &self,
+        _image: &RgbImage,
+        png: Option<&[u8]>,
+        events: &(dyn Fn(Event) + Sync),
+    ) -> anyhow::Result<ChunkText> {
         let png = png.ok_or_else(|| anyhow!("cloud engine needs encoded image bytes"))?;
-        let out = ocrrr_cloud::ocr_image(&self.model, png, "image/png", &self.settings, &|t| events(Event::Stream(t.to_string())))
-            .map_err(|e| anyhow!("{e}"))?;
-        Ok(ChunkText::Blocks { blocks: out.blocks, truncated: out.truncated })
+        let out = ocrrr_cloud::ocr_image(&self.model, png, "image/png", &self.settings, &|t| {
+            events(Event::Stream(t.to_string()))
+        })
+        .map_err(|e| anyhow!("{e}"))?;
+        Ok(ChunkText::Blocks {
+            blocks: out.blocks,
+            truncated: out.truncated,
+        })
     }
 }
 
@@ -249,8 +326,15 @@ pub struct LocalEngine<'a> {
 }
 
 impl ChunkOcr for LocalEngine<'_> {
-    fn ocr_chunk(&self, image: &RgbImage, _png: Option<&[u8]>, events: &(dyn Fn(Event) + Sync)) -> anyhow::Result<ChunkText> {
-        let page = self.local.read(image, &self.choice, self.language, events)?;
+    fn ocr_chunk(
+        &self,
+        image: &RgbImage,
+        _png: Option<&[u8]>,
+        events: &(dyn Fn(Event) + Sync),
+    ) -> anyhow::Result<ChunkText> {
+        let page = self
+            .local
+            .read(image, &self.choice, self.language, events)?;
         if !page.paragraphs.is_empty() {
             events(Event::Stream(page.paragraphs.join("\n\n")));
         }
@@ -262,11 +346,27 @@ impl ChunkOcr for LocalEngine<'_> {
 // Running
 
 /// Run the job. `cancel` stops it between chunks. `events` may be called from worker threads.
-pub fn run_job(job: &Job, cancel: &AtomicBool, events: &(dyn Fn(Event) + Sync)) -> anyhow::Result<JobSummary> {
+pub fn run_job(
+    job: &Job,
+    cancel: &AtomicBool,
+    events: &(dyn Fn(Event) + Sync),
+) -> anyhow::Result<JobSummary> {
     match &job.config.model {
         ModelChoice::Cloud(id) => {
-            let model = if id.trim().is_empty() { DEFAULT_CLOUD_MODEL.to_string() } else { id.trim().to_string() };
-            run_job_with(job, cancel, events, &CloudEngine { model, settings: job.config.cloud.clone() })
+            let model = if id.trim().is_empty() {
+                DEFAULT_CLOUD_MODEL.to_string()
+            } else {
+                id.trim().to_string()
+            };
+            run_job_with(
+                job,
+                cancel,
+                events,
+                &CloudEngine {
+                    model,
+                    settings: job.config.cloud.clone(),
+                },
+            )
         }
         _ => {
             let local = LocalOcr::with_default_store(job.config.use_detector);
@@ -277,11 +377,20 @@ pub fn run_job(job: &Job, cancel: &AtomicBool, events: &(dyn Fn(Event) + Sync)) 
 
 /// [`run_job`] with an existing [`LocalOcr`] (keeps loaded models and the detected language
 /// between jobs; the GUI uses this).
-pub fn run_job_with_local(job: &Job, cancel: &AtomicBool, events: &(dyn Fn(Event) + Sync), local: &LocalOcr) -> anyhow::Result<JobSummary> {
+pub fn run_job_with_local(
+    job: &Job,
+    cancel: &AtomicBool,
+    events: &(dyn Fn(Event) + Sync),
+    local: &LocalOcr,
+) -> anyhow::Result<JobSummary> {
     if matches!(job.config.model, ModelChoice::Cloud(_)) {
         bail!("run_job_with_local needs a local model choice");
     }
-    let engine = LocalEngine { local, choice: job.config.model.clone(), language: job.config.language };
+    let engine = LocalEngine {
+        local,
+        choice: job.config.model.clone(),
+        language: job.config.language,
+    };
     run_job_with(job, cancel, events, &engine)
 }
 
@@ -300,11 +409,19 @@ struct Ctx<'a> {
 }
 
 /// The whole job against any chunk reader.
-pub fn run_job_with(job: &Job, cancel: &AtomicBool, events: &(dyn Fn(Event) + Sync), engine: &dyn ChunkOcr) -> anyhow::Result<JobSummary> {
+pub fn run_job_with(
+    job: &Job,
+    cancel: &AtomicBool,
+    events: &(dyn Fn(Event) + Sync),
+    engine: &dyn ChunkOcr,
+) -> anyhow::Result<JobSummary> {
     let cfg = &job.config;
     let images = collect_images(&job.inputs);
     if images.is_empty() {
-        bail!("No images found in the given inputs (extensions: {})", IMAGE_EXTS.join(", "));
+        bail!(
+            "No images found in the given inputs (extensions: {})",
+            IMAGE_EXTS.join(", ")
+        );
     }
     let name = job_name(job);
     let results = results_dir(job);
@@ -314,7 +431,10 @@ pub fn run_job_with(job: &Job, cancel: &AtomicBool, events: &(dyn Fn(Event) + Sy
         let plan = dry_run(job)?;
         log(events, "[DRY RUN] No OCR or API calls will be made.");
         for (path, ranges) in &plan.images {
-            log(events, format!("[DRY RUN] {} -> {} chunk(s)", path.display(), ranges.len()));
+            log(
+                events,
+                format!("[DRY RUN] {} -> {} chunk(s)", path.display(), ranges.len()),
+            );
             for (i, (a, b)) in ranges.iter().enumerate() {
                 log(events, format!("    chunk {:04}  rows {a}..{b}", i + 1));
             }
@@ -330,11 +450,22 @@ pub fn run_job_with(job: &Job, cancel: &AtomicBool, events: &(dyn Fn(Event) + Sy
         return Ok(summary);
     }
 
-    std::fs::create_dir_all(&results).with_context(|| format!("cannot create {}", results.display()))?;
-    let ctx = Ctx { job, cancel, events, engine, results_dir: results.clone(), model_label: cfg.model.to_arg() };
+    std::fs::create_dir_all(&results)
+        .with_context(|| format!("cannot create {}", results.display()))?;
+    let ctx = Ctx {
+        job,
+        cancel,
+        events,
+        engine,
+        results_dir: results.clone(),
+        model_label: cfg.model.to_arg(),
+    };
     let mut completed = progress::load_progress(&results);
     let total = images.len();
-    log(events, format!("Found {total} image(s); results -> {}", results.display()));
+    log(
+        events,
+        format!("Found {total} image(s); results -> {}", results.display()),
+    );
     events(Event::Progress { done: 0, total });
 
     let mut cancelled = false;
@@ -345,7 +476,10 @@ pub fn run_job_with(job: &Job, cancel: &AtomicBool, events: &(dyn Fn(Event) + Sy
         }
         let base = image_base(path);
         if cfg.resume_processing && completed.contains(&base) {
-            log(events, format!("Skipping {base} -- already completed (turn off resume to reprocess)"));
+            log(
+                events,
+                format!("Skipping {base} -- already completed (turn off resume to reprocess)"),
+            );
             summary.skipped += 1;
             events(Event::Progress { done: i + 1, total });
             continue;
@@ -361,7 +495,10 @@ pub fn run_job_with(job: &Job, cancel: &AtomicBool, events: &(dyn Fn(Event) + Sy
                     }
                     completed.insert(base.clone());
                 }
-                events(Event::ImageDone { image: path.clone(), output });
+                events(Event::ImageDone {
+                    image: path.clone(),
+                    output,
+                });
             }
             Ok(Outcome::Cancelled) => {
                 cancelled = true;
@@ -369,7 +506,10 @@ pub fn run_job_with(job: &Job, cancel: &AtomicBool, events: &(dyn Fn(Event) + Sy
             }
             Err(e) => {
                 summary.failed += 1;
-                events(Event::ImageFailed { image: path.clone(), error: format!("{e:#}") });
+                events(Event::ImageFailed {
+                    image: path.clone(),
+                    error: format!("{e:#}"),
+                });
             }
         }
         events(Event::Progress { done: i + 1, total });
@@ -397,7 +537,14 @@ fn prepare_chunks(ctx: &Ctx, path: &Path, base: &str) -> anyhow::Result<(Vec<Chu
     if cfg.use_existing_chunks && dir.is_dir() {
         let existing = load_existing_chunks(&dir);
         if !existing.is_empty() {
-            log(ctx.events, format!("  Using {} existing chunk(s) from {}", existing.len(), dir.display()));
+            log(
+                ctx.events,
+                format!(
+                    "  Using {} existing chunk(s) from {}",
+                    existing.len(),
+                    dir.display()
+                ),
+            );
             return Ok((existing, false, true));
         }
     }
@@ -406,13 +553,34 @@ fn prepare_chunks(ctx: &Ctx, path: &Path, base: &str) -> anyhow::Result<(Vec<Chu
     if chunking::should_split(h, size, cfg) {
         log(ctx.events, format!("  Splitting {w}x{h}px image"));
         let (chunks, skipped) = chunking::split_image(&rgb, cfg);
-        log(ctx.events, format!("  {} chunk(s){}", chunks.len(), if skipped > 0 { format!(", skipped {skipped} blank") } else { String::new() }));
+        log(
+            ctx.events,
+            format!(
+                "  {} chunk(s){}",
+                chunks.len(),
+                if skipped > 0 {
+                    format!(", skipped {skipped} blank")
+                } else {
+                    String::new()
+                }
+            ),
+        );
         if !cfg.cleanup {
             write_chunk_files(&dir, &chunks)?;
         }
         Ok((chunks, true, false))
     } else {
-        Ok((vec![Chunk { index: 1, name: chunk_name(1), y0: 0, y1: h, image: rgb }], false, false))
+        Ok((
+            vec![Chunk {
+                index: 1,
+                name: chunk_name(1),
+                y0: 0,
+                y1: h,
+                image: rgb,
+            }],
+            false,
+            false,
+        ))
     }
 }
 
@@ -430,7 +598,11 @@ fn process_image(ctx: &Ctx, path: &Path, base: &str) -> anyhow::Result<Outcome> 
 
     // units: (chunk, png bytes for remote engines); the byte guard may halve oversized chunks
     let units: Vec<(Chunk, Option<Vec<u8>>)> = if remote {
-        chunks.into_iter().flat_map(|c| chunking::fit_to_byte_limit(c, cfg.max_chunk_bytes)).map(|(c, p)| (c, Some(p))).collect()
+        chunks
+            .into_iter()
+            .flat_map(|c| chunking::fit_to_byte_limit(c, cfg.max_chunk_bytes))
+            .map(|(c, p)| (c, Some(p)))
+            .collect()
     } else {
         chunks.into_iter().map(|c| (c, None)).collect()
     };
@@ -440,9 +612,21 @@ fn process_image(ctx: &Ctx, path: &Path, base: &str) -> anyhow::Result<Outcome> 
     let mut pages: Vec<(String, PageResult)> = Vec::new();
 
     if remote {
-        let results = run_parallel(&units, cfg.max_workers.max(1), Duration::from_secs_f32(cfg.api_call_delay_seconds.max(0.0)), ctx.cancel, |(chunk, png)| {
-            ocr_remote_unit(ctx, &chunk.name, &chunk.image, png.as_deref().unwrap_or(&[]), 0)
-        });
+        let results = run_parallel(
+            &units,
+            cfg.max_workers.max(1),
+            Duration::from_secs_f32(cfg.api_call_delay_seconds.max(0.0)),
+            ctx.cancel,
+            |(chunk, png)| {
+                ocr_remote_unit(
+                    ctx,
+                    &chunk.name,
+                    &chunk.image,
+                    png.as_deref().unwrap_or(&[]),
+                    0,
+                )
+            },
+        );
         for ((chunk, _), res) in units.iter().zip(results) {
             match res {
                 None => {}
@@ -461,10 +645,16 @@ fn process_image(ctx: &Ctx, path: &Path, base: &str) -> anyhow::Result<Outcome> 
             }
             match ctx.engine.ocr_chunk(&chunk.image, None, events) {
                 Ok(ChunkText::Page(page)) => {
-                    log(events, format!("  OK {} ({} line(s))", chunk.name, page.lines.len()));
+                    log(
+                        events,
+                        format!("  OK {} ({} line(s))", chunk.name, page.lines.len()),
+                    );
                     pages.push((chunk.name.clone(), page));
                 }
-                Ok(ChunkText::Blocks { blocks, .. }) => pieces.push(Piece { name: chunk.name.clone(), blocks }),
+                Ok(ChunkText::Blocks { blocks, .. }) => pieces.push(Piece {
+                    name: chunk.name.clone(),
+                    blocks,
+                }),
                 Err(e) => {
                     log(events, format!("  FAIL {}: {e:#}", chunk.name));
                     errors.push(format!("{e:#}"));
@@ -487,9 +677,18 @@ fn process_image(ctx: &Ctx, path: &Path, base: &str) -> anyhow::Result<Outcome> 
     let mut all_blocks: Vec<String> = Vec::new();
     if !pages.is_empty() {
         for (name, page) in &pages {
-            pieces.push(Piece { name: name.clone(), blocks: output::paragraphs_to_blocks(&page.paragraphs) });
+            pieces.push(Piece {
+                name: name.clone(),
+                blocks: output::paragraphs_to_blocks(&page.paragraphs),
+            });
         }
-        let texts: Vec<PageText> = pages.iter().map(|(_, p)| PageText { paragraphs: p.paragraphs.clone(), opens_paragraph: p.opens_paragraph }).collect();
+        let texts: Vec<PageText> = pages
+            .iter()
+            .map(|(_, p)| PageText {
+                paragraphs: p.paragraphs.clone(),
+                opens_paragraph: p.opens_paragraph,
+            })
+            .collect();
         all_blocks = output::paragraphs_to_blocks(&join_pages(&texts));
     } else {
         for p in &pieces {
@@ -499,23 +698,56 @@ fn process_image(ctx: &Ctx, path: &Path, base: &str) -> anyhow::Result<Outcome> 
 
     if cfg.debug_chunks {
         let debug_dir = ctx.results_dir.join("debug_chunks").join(base);
-        if let Err(e) = write_debug_outputs(&debug_dir, base, &pieces, &units, splitting || used_existing) {
+        if let Err(e) = write_debug_outputs(
+            &debug_dir,
+            base,
+            &pieces,
+            &units,
+            splitting || used_existing,
+        ) {
             log(events, format!("  Warning: debug chunk output failed: {e}"));
         }
     }
 
-    let blocks = output::filter_blocks(all_blocks, cfg.skip_pinyin_lines, cfg.skip_romanization_lines);
-    let blocks = if cfg.enable_dedupe { output::dedupe_blocks(&blocks, cfg.min_dedupe_length, cfg.sim_threshold) } else { blocks };
+    let blocks = output::filter_blocks(
+        all_blocks,
+        cfg.skip_pinyin_lines,
+        cfg.skip_romanization_lines,
+    );
+    let blocks = if cfg.enable_dedupe {
+        output::dedupe_blocks(&blocks, cfg.min_dedupe_length, cfg.sim_threshold)
+    } else {
+        blocks
+    };
     let blocks = output::apply_cleanup(blocks, &cfg.cleanup_rules);
 
     let content = output::render_blocks(cfg.output_format, &blocks, base, &ctx.model_label);
-    let out_path = ctx.results_dir.join(format!("{base}.{}", cfg.output_format.extension()));
-    write_text_atomic(&out_path, &content).with_context(|| format!("cannot write {}", out_path.display()))?;
-    log(events, format!("  Saved -> {} ({} blocks)", out_path.display(), blocks.len()));
-    Ok(Outcome::Done { output: out_path, complete: errors.is_empty() })
+    let out_path = ctx
+        .results_dir
+        .join(format!("{base}.{}", cfg.output_format.extension()));
+    write_text_atomic(&out_path, &content)
+        .with_context(|| format!("cannot write {}", out_path.display()))?;
+    log(
+        events,
+        format!(
+            "  Saved -> {} ({} blocks)",
+            out_path.display(),
+            blocks.len()
+        ),
+    );
+    Ok(Outcome::Done {
+        output: out_path,
+        complete: errors.is_empty(),
+    })
 }
 
-fn write_debug_outputs(dir: &Path, base: &str, pieces: &[Piece], units: &[(Chunk, Option<Vec<u8>>)], copy_images: bool) -> anyhow::Result<()> {
+fn write_debug_outputs(
+    dir: &Path,
+    base: &str,
+    pieces: &[Piece],
+    units: &[(Chunk, Option<Vec<u8>>)],
+    copy_images: bool,
+) -> anyhow::Result<()> {
     if dir.exists() {
         std::fs::remove_dir_all(dir)?;
     }
@@ -525,14 +757,22 @@ fn write_debug_outputs(dir: &Path, base: &str, pieces: &[Piece], units: &[(Chunk
         let image_dir = dir.join("chunk_images");
         std::fs::create_dir_all(&image_dir)?;
         for (chunk, png) in units {
-            let bytes = png.clone().unwrap_or_else(|| chunking::encode_png(&chunk.image));
+            let bytes = png
+                .clone()
+                .unwrap_or_else(|| chunking::encode_png(&chunk.image));
             std::fs::write(image_dir.join(chunk.file_name()), bytes)?;
         }
     }
     for p in pieces {
         let title = format!("{base} {}", p.name);
-        std::fs::write(text_dir.join(format!("{}.html", p.name)), output::blocks_to_html_document(&p.blocks, &title))?;
-        std::fs::write(text_dir.join(format!("{}.txt", p.name)), output::blocks_to_plain_text(&p.blocks))?;
+        std::fs::write(
+            text_dir.join(format!("{}.html", p.name)),
+            output::blocks_to_html_document(&p.blocks, &title),
+        )?;
+        std::fs::write(
+            text_dir.join(format!("{}.txt", p.name)),
+            output::blocks_to_plain_text(&p.blocks),
+        )?;
     }
     Ok(())
 }
@@ -540,7 +780,13 @@ fn write_debug_outputs(dir: &Path, base: &str, pieces: &[Piece], units: &[(Chunk
 /// OCR one remote chunk: a truncated response is retried (`truncation_retries` calls in all,
 /// at least one); if it is still truncated the chunk is cut into 2-3 sub-chunks that are read
 /// the same way (`_rechunk_truncated`).
-fn ocr_remote_unit(ctx: &Ctx, name: &str, image: &RgbImage, png: &[u8], depth: u32) -> anyhow::Result<Vec<Piece>> {
+fn ocr_remote_unit(
+    ctx: &Ctx,
+    name: &str,
+    image: &RgbImage,
+    png: &[u8],
+    depth: u32,
+) -> anyhow::Result<Vec<Piece>> {
     let cfg = &ctx.job.config;
     let events = ctx.events;
     let (w, h) = image.dimensions();
@@ -559,35 +805,68 @@ fn ocr_remote_unit(ctx: &Ctx, name: &str, image: &RgbImage, png: &[u8], depth: u
                 if !truncated {
                     let chars = output::blocks_to_plain_text(&blocks).chars().count();
                     log(events, format!("  OK {name} ({chars} chars)"));
-                    return Ok(vec![Piece { name: name.to_string(), blocks }]);
+                    return Ok(vec![Piece {
+                        name: name.to_string(),
+                        blocks,
+                    }]);
                 }
-                log(events, format!("  Warning: {name} was truncated (attempt {attempt}/{attempts})"));
+                log(
+                    events,
+                    format!("  Warning: {name} was truncated (attempt {attempt}/{attempts})"),
+                );
                 last = blocks;
             }
             ChunkText::Page(page) => {
-                return Ok(vec![Piece { name: name.to_string(), blocks: output::paragraphs_to_blocks(&page.paragraphs) }]);
+                return Ok(vec![Piece {
+                    name: name.to_string(),
+                    blocks: output::paragraphs_to_blocks(&page.paragraphs),
+                }]);
             }
         }
     }
     if depth < MAX_RECHUNK_DEPTH && h >= 2 * MIN_SUB_HEIGHT {
         let ranges = chunking::rechunk_ranges(h, cfg);
-        log(events, format!("  Re-chunking {name} ({h}px) -> {} sub-chunks after {attempts} truncation(s)", ranges.len()));
+        log(
+            events,
+            format!(
+                "  Re-chunking {name} ({h}px) -> {} sub-chunks after {attempts} truncation(s)",
+                ranges.len()
+            ),
+        );
         let mut out = Vec::new();
         for (i, (a, b)) in ranges.into_iter().enumerate() {
             let sub = image::imageops::crop_imm(image, 0, a, w, b - a).to_image();
             let sub_png = chunking::encode_png(&sub);
-            out.extend(ocr_remote_unit(ctx, &format!("{name}_sub{i:02}"), &sub, &sub_png, depth + 1)?);
+            out.extend(ocr_remote_unit(
+                ctx,
+                &format!("{name}_sub{i:02}"),
+                &sub,
+                &sub_png,
+                depth + 1,
+            )?);
         }
         return Ok(out);
     }
-    log(events, format!("  Warning: {name} is still truncated; keeping the partial text"));
-    Ok(vec![Piece { name: name.to_string(), blocks: last }])
+    log(
+        events,
+        format!("  Warning: {name} is still truncated; keeping the partial text"),
+    );
+    Ok(vec![Piece {
+        name: name.to_string(),
+        blocks: last,
+    }])
 }
 
 /// Run `f` over `items` with at most `workers` in flight and `delay` between starts (none
 /// before the first). Results keep the item order; items never started because of `cancel` are
 /// `None`.
-fn run_parallel<T: Sync, R: Send>(items: &[T], workers: usize, delay: Duration, cancel: &AtomicBool, f: impl Fn(&T) -> R + Sync) -> Vec<Option<R>> {
+fn run_parallel<T: Sync, R: Send>(
+    items: &[T],
+    workers: usize,
+    delay: Duration,
+    cancel: &AtomicBool,
+    f: impl Fn(&T) -> R + Sync,
+) -> Vec<Option<R>> {
     let results: Mutex<Vec<Option<R>>> = Mutex::new((0..items.len()).map(|_| None).collect());
     let next = AtomicUsize::new(0);
     let gate: Mutex<Option<Instant>> = Mutex::new(None);
@@ -641,7 +920,11 @@ pub fn dry_run(job: &Job) -> anyhow::Result<DryRunPlan> {
     if images.is_empty() {
         bail!("No images found in the given inputs");
     }
-    let completed = if cfg.resume_processing { progress::load_progress(&results_dir(job)) } else { Default::default() };
+    let completed = if cfg.resume_processing {
+        progress::load_progress(&results_dir(job))
+    } else {
+        Default::default()
+    };
     let mut plan = DryRunPlan::default();
     for path in images {
         let base = image_base(&path);
@@ -652,13 +935,20 @@ pub fn dry_run(job: &Job) -> anyhow::Result<DryRunPlan> {
         let dir = chunks_dir(job, &base);
         let mut ranges: Vec<(u32, u32)> = Vec::new();
         if cfg.use_existing_chunks && dir.is_dir() {
-            ranges = load_existing_chunks(&dir).iter().map(|c| (c.y0, c.y1)).collect();
+            ranges = load_existing_chunks(&dir)
+                .iter()
+                .map(|c| (c.y0, c.y1))
+                .collect();
         }
         if ranges.is_empty() {
             let (rgb, size) = load_image(&path, cfg)?;
             let h = rgb.height();
             if chunking::should_split(h, size, cfg) {
-                ranges = chunking::split_image(&rgb, cfg).0.iter().map(|c| (c.y0, c.y1)).collect();
+                ranges = chunking::split_image(&rgb, cfg)
+                    .0
+                    .iter()
+                    .map(|c| (c.y0, c.y1))
+                    .collect();
             } else {
                 ranges = vec![(0, h)];
             }
@@ -666,7 +956,11 @@ pub fn dry_run(job: &Job) -> anyhow::Result<DryRunPlan> {
         plan.total_chunks += ranges.len();
         plan.images.push((path, ranges));
     }
-    plan.api_calls = if matches!(cfg.model, ModelChoice::Cloud(_)) { plan.total_chunks } else { 0 };
+    plan.api_calls = if matches!(cfg.model, ModelChoice::Cloud(_)) {
+        plan.total_chunks
+    } else {
+        0
+    };
     Ok(plan)
 }
 
@@ -683,16 +977,36 @@ pub fn chunk_only(job: &Job, events: &(dyn Fn(Event) + Sync)) -> anyhow::Result<
         let (rgb, _) = match load_image(path, &job.config) {
             Ok(v) => v,
             Err(e) => {
-                events(Event::ImageFailed { image: path.clone(), error: format!("{e:#}") });
+                events(Event::ImageFailed {
+                    image: path.clone(),
+                    error: format!("{e:#}"),
+                });
                 continue;
             }
         };
         let (chunks, skipped) = chunking::split_image(&rgb, &job.config);
         let dir = chunks_dir(job, &base);
         let paths = write_chunk_files(&dir, &chunks)?;
-        log(events, format!("{base}: {}x{}px -> {} chunk(s){} in {}", rgb.width(), rgb.height(), paths.len(), if skipped > 0 { format!(" ({skipped} blank skipped)") } else { String::new() }, dir.display()));
+        log(
+            events,
+            format!(
+                "{base}: {}x{}px -> {} chunk(s){} in {}",
+                rgb.width(),
+                rgb.height(),
+                paths.len(),
+                if skipped > 0 {
+                    format!(" ({skipped} blank skipped)")
+                } else {
+                    String::new()
+                },
+                dir.display()
+            ),
+        );
         if let Some(first) = paths.first() {
-            events(Event::ImageDone { image: path.clone(), output: first.clone() });
+            events(Event::ImageDone {
+                image: path.clone(),
+                output: first.clone(),
+            });
         }
         all.extend(paths);
         events(Event::Progress { done: i + 1, total });
@@ -701,29 +1015,60 @@ pub fn chunk_only(job: &Job, events: &(dyn Fn(Event) + Sync)) -> anyhow::Result<
 }
 
 fn is_result_file(path: &Path) -> bool {
-    let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
-    path.is_file() && ["html", "txt", "md", "json"].contains(&ext.as_str()) && path.file_name().map(|n| n != progress::PROGRESS_FILE).unwrap_or(false)
+    let ext = path
+        .extension()
+        .and_then(|e| e.to_str())
+        .unwrap_or("")
+        .to_ascii_lowercase();
+    path.is_file()
+        && ["html", "txt", "md", "json"].contains(&ext.as_str())
+        && path
+            .file_name()
+            .map(|n| n != progress::PROGRESS_FILE)
+            .unwrap_or(false)
 }
 
 /// Apply cleanup rules to existing result files in `results_dir` (backups as `*.bak` when asked).
 /// Returns the number of files changed.
-pub fn cleanup_only(results_dir: &Path, rules: &[CleanupRule], backup: bool) -> anyhow::Result<usize> {
+pub fn cleanup_only(
+    results_dir: &Path,
+    rules: &[CleanupRule],
+    backup: bool,
+) -> anyhow::Result<usize> {
     if !results_dir.is_dir() {
         bail!("No results directory found: {}", results_dir.display());
     }
-    let mut files: Vec<PathBuf> = std::fs::read_dir(results_dir)?.flatten().map(|e| e.path()).filter(|p| is_result_file(p)).collect();
+    let mut files: Vec<PathBuf> = std::fs::read_dir(results_dir)?
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| is_result_file(p))
+        .collect();
     files.sort_by(|a, b| natural_cmp(&a.to_string_lossy(), &b.to_string_lossy()));
     let compiled = output::compile_rules(rules);
     let mut changed = 0;
     for file in files {
         let old = std::fs::read_to_string(&file)?;
-        let stem = file.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
-        let ext = file.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
+        let stem = file
+            .file_stem()
+            .map(|s| s.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        let ext = file
+            .extension()
+            .and_then(|e| e.to_str())
+            .unwrap_or("")
+            .to_ascii_lowercase();
         let new = match ext.as_str() {
-            "html" => output::blocks_to_html_document(&output::apply_cleanup(output::parse_blocks_from_html(&old), rules), &stem),
+            "html" => output::blocks_to_html_document(
+                &output::apply_cleanup(output::parse_blocks_from_html(&old), rules),
+                &stem,
+            ),
             "json" => match serde_json::from_str::<serde_json::Value>(&old) {
                 Ok(mut v) => {
-                    if let Some(text) = v.get("blocks").and_then(|b| b.as_str()).map(|t| clean_plain(t, &compiled)) {
+                    if let Some(text) = v
+                        .get("blocks")
+                        .and_then(|b| b.as_str())
+                        .map(|t| clean_plain(t, &compiled))
+                    {
                         v["blocks"] = serde_json::Value::String(text);
                     }
                     serde_json::to_string_pretty(&v)?

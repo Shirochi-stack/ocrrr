@@ -11,7 +11,8 @@ mod imp {
     use super::*;
 
     pub fn pick_files(dir: Option<&Path>) -> Vec<PathBuf> {
-        let mut d = rfd::FileDialog::new().add_filter("Images", &["png", "jpg", "jpeg", "webp", "gif", "bmp"]);
+        let mut d = rfd::FileDialog::new()
+            .add_filter("Images", &["png", "jpg", "jpeg", "webp", "gif", "bmp"]);
         if let Some(dir) = dir {
             d = d.set_directory(dir);
         }
@@ -27,11 +28,16 @@ mod imp {
     }
 
     pub fn pick_json() -> Option<PathBuf> {
-        rfd::FileDialog::new().add_filter("JSON files", &["json"]).pick_file()
+        rfd::FileDialog::new()
+            .add_filter("JSON files", &["json"])
+            .pick_file()
     }
 
     pub fn save_json(name: &str) -> Option<PathBuf> {
-        rfd::FileDialog::new().add_filter("JSON files", &["json"]).set_file_name(name).save_file()
+        rfd::FileDialog::new()
+            .add_filter("JSON files", &["json"])
+            .set_file_name(name)
+            .save_file()
     }
 
     pub fn open(path: &Path) -> Result<(), String> {
@@ -84,7 +90,8 @@ pub fn default_browse_dir() -> String {
 }
 
 #[cfg(target_os = "android")]
-static ANDROID_APP: std::sync::OnceLock<winit::platform::android::activity::AndroidApp> = std::sync::OnceLock::new();
+static ANDROID_APP: std::sync::OnceLock<winit::platform::android::activity::AndroidApp> =
+    std::sync::OnceLock::new();
 
 /// Remember the `AndroidApp` so the UI can query the system-bar insets (called from `android_main`).
 #[cfg(target_os = "android")]
@@ -123,7 +130,9 @@ pub fn system_insets_px() -> (f32, f32) {
 }
 
 #[cfg(target_os = "android")]
-fn query_insets(app: &winit::platform::android::activity::AndroidApp) -> jni::errors::Result<(f32, f32)> {
+fn query_insets(
+    app: &winit::platform::android::activity::AndroidApp,
+) -> jni::errors::Result<(f32, f32)> {
     use jni::objects::JObject;
     use jni::{jni_sig, jni_str, JavaVM};
     // SAFETY: the pointers come from the live AndroidApp; the activity reference is not owned by us.
@@ -131,16 +140,49 @@ fn query_insets(app: &winit::platform::android::activity::AndroidApp) -> jni::er
     vm.attach_current_thread(|env| -> jni::errors::Result<(f32, f32)> {
         let raw = app.activity_as_ptr() as jni::sys::jobject;
         let activity = unsafe { env.as_cast_raw::<JObject>(&raw)? };
-        let window = env.call_method(&*activity, jni_str!("getWindow"), jni_sig!(() -> android.view.Window), &[])?.l()?;
-        let decor = env.call_method(&window, jni_str!("getDecorView"), jni_sig!(() -> android.view.View), &[])?.l()?;
+        let window = env
+            .call_method(
+                &*activity,
+                jni_str!("getWindow"),
+                jni_sig!(() -> android.view.Window),
+                &[],
+            )?
+            .l()?;
+        let decor = env
+            .call_method(
+                &window,
+                jni_str!("getDecorView"),
+                jni_sig!(() -> android.view.View),
+                &[],
+            )?
+            .l()?;
         let insets = env
-            .call_method(&decor, jni_str!("getRootWindowInsets"), jni_sig!(() -> android.view.WindowInsets), &[])?
+            .call_method(
+                &decor,
+                jni_str!("getRootWindowInsets"),
+                jni_sig!(() -> android.view.WindowInsets),
+                &[],
+            )?
             .l()?;
         if insets.is_null() {
             return Ok((0.0, 0.0));
         }
-        let top = env.call_method(&insets, jni_str!("getSystemWindowInsetTop"), jni_sig!(() -> int), &[])?.i()?;
-        let bottom = env.call_method(&insets, jni_str!("getSystemWindowInsetBottom"), jni_sig!(() -> int), &[])?.i()?;
+        let top = env
+            .call_method(
+                &insets,
+                jni_str!("getSystemWindowInsetTop"),
+                jni_sig!(() -> int),
+                &[],
+            )?
+            .i()?;
+        let bottom = env
+            .call_method(
+                &insets,
+                jni_str!("getSystemWindowInsetBottom"),
+                jni_sig!(() -> int),
+                &[],
+            )?
+            .i()?;
         Ok((top as f32, bottom as f32))
     })
 }

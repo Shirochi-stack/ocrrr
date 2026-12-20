@@ -46,12 +46,18 @@ pub fn event_json(ev: &Event) -> Value {
     match ev {
         Event::Log(m) => json!({"event": "log", "message": m}),
         Event::Stream(t) => json!({"event": "stream", "text": t}),
-        Event::Progress { done, total } => json!({"event": "progress", "done": done, "total": total}),
-        Event::Download { file, done, total } => json!({"event": "download", "file": file, "done": done, "total": total}),
+        Event::Progress { done, total } => {
+            json!({"event": "progress", "done": done, "total": total})
+        }
+        Event::Download { file, done, total } => {
+            json!({"event": "download", "file": file, "done": done, "total": total})
+        }
         Event::ImageDone { image, output } => {
             json!({"event": "image_done", "image": image.to_string_lossy(), "output": output.to_string_lossy()})
         }
-        Event::ImageFailed { image, error } => json!({"event": "image_failed", "image": image.to_string_lossy(), "error": error}),
+        Event::ImageFailed { image, error } => {
+            json!({"event": "image_failed", "image": image.to_string_lossy(), "error": error})
+        }
     }
 }
 
@@ -71,7 +77,11 @@ impl Reporter {
     /// `stream_text`: the run streams cloud text (then no progress bar is drawn).
     pub fn new(quiet: bool, json: bool, verbose: u8, stream_text: bool) -> Self {
         let interactive = std::io::stderr().is_terminal() && !json;
-        let mp = if interactive { MultiProgress::new() } else { MultiProgress::with_draw_target(ProgressDrawTarget::hidden()) };
+        let mp = if interactive {
+            MultiProgress::new()
+        } else {
+            MultiProgress::with_draw_target(ProgressDrawTarget::hidden())
+        };
         Self {
             quiet,
             json,
@@ -139,7 +149,11 @@ impl Reporter {
                     println!();
                 }
                 if self.verbose > 0 {
-                    self.info(&format!("  ok  {} -> {}", file_name(&image), output.display()));
+                    self.info(&format!(
+                        "  ok  {} -> {}",
+                        file_name(&image),
+                        output.display()
+                    ));
                 }
             }
             Event::ImageFailed { image, error } => {
@@ -158,9 +172,11 @@ impl Reporter {
             let bar = slot.get_or_insert_with(|| {
                 let pb = self.mp.add(ProgressBar::new(total as u64));
                 pb.set_style(
-                    ProgressStyle::with_template("{spinner} [{bar:40.cyan/blue}] {pos}/{len} images ({elapsed})")
-                        .unwrap()
-                        .progress_chars("=> "),
+                    ProgressStyle::with_template(
+                        "{spinner} [{bar:40.cyan/blue}] {pos}/{len} images ({elapsed})",
+                    )
+                    .unwrap()
+                    .progress_chars("=> "),
                 );
                 pb
             });
@@ -183,7 +199,12 @@ impl Reporter {
             let mut map = self.downloads.lock().unwrap();
             if !map.contains_key(file) {
                 map.insert(file.to_string(), ProgressBar::hidden());
-                eprintln!("downloading {file}{}", total.map(|t| format!(" ({})", human_size(t))).unwrap_or_default());
+                eprintln!(
+                    "downloading {file}{}",
+                    total
+                        .map(|t| format!(" ({})", human_size(t)))
+                        .unwrap_or_default()
+                );
             }
             if total.is_some_and(|t| done >= t) {
                 eprintln!("downloaded {file}");
@@ -199,8 +220,19 @@ impl Reporter {
             } else {
                 "{msg:30!} {spinner} {bytes} {bytes_per_sec}"
             };
-            pb.set_style(ProgressStyle::with_template(tmpl).unwrap().progress_chars("=> "));
-            let short: String = file.chars().rev().take(30).collect::<Vec<_>>().into_iter().rev().collect();
+            pb.set_style(
+                ProgressStyle::with_template(tmpl)
+                    .unwrap()
+                    .progress_chars("=> "),
+            );
+            let short: String = file
+                .chars()
+                .rev()
+                .take(30)
+                .collect::<Vec<_>>()
+                .into_iter()
+                .rev()
+                .collect();
             pb.set_message(short);
             pb
         });
@@ -269,7 +301,10 @@ impl Reporter {
             self.info(&format!("Exported EPUB -> {}", epub.display()));
         }
         let head = if cancelled { "Interrupted" } else { "Done" };
-        let msg = format!("{head}: {} processed, {} skipped, {} failed.", s.processed, s.skipped, s.failed);
+        let msg = format!(
+            "{head}: {} processed, {} skipped, {} failed.",
+            s.processed, s.skipped, s.failed
+        );
         if self.quiet && s.failed == 0 && !cancelled {
             return;
         }
@@ -278,7 +313,9 @@ impl Reporter {
 }
 
 pub fn file_name(p: &Path) -> String {
-    p.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| p.display().to_string())
+    p.file_name()
+        .map(|n| n.to_string_lossy().to_string())
+        .unwrap_or_else(|| p.display().to_string())
 }
 
 #[cfg(test)]
@@ -297,18 +334,33 @@ mod tests {
 
     #[test]
     fn event_lines() {
-        assert_eq!(event_json(&Event::Progress { done: 1, total: 3 })["total"], 3);
+        assert_eq!(
+            event_json(&Event::Progress { done: 1, total: 3 })["total"],
+            3
+        );
         assert_eq!(event_json(&Event::Log("hi".into()))["event"], "log");
-        let v = event_json(&Event::ImageFailed { image: PathBuf::from("a.png"), error: "boom".into() });
+        let v = event_json(&Event::ImageFailed {
+            image: PathBuf::from("a.png"),
+            error: "boom".into(),
+        });
         assert_eq!(v["event"], "image_failed");
         assert_eq!(v["error"], "boom");
-        let v = event_json(&Event::Download { file: "f".into(), done: 5, total: None });
+        let v = event_json(&Event::Download {
+            file: "f".into(),
+            done: 5,
+            total: None,
+        });
         assert!(v["total"].is_null());
     }
 
     #[test]
     fn summary_line() {
-        let s = JobSummary { processed: 2, skipped: 1, failed: 0, ..Default::default() };
+        let s = JobSummary {
+            processed: 2,
+            skipped: 1,
+            failed: 0,
+            ..Default::default()
+        };
         let v = summary_json(&s, true);
         assert_eq!(v["processed"], 2);
         assert_eq!(v["cancelled"], true);

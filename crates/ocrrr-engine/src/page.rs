@@ -58,7 +58,14 @@ pub fn bands(rows: &[bool]) -> Vec<(usize, usize)> {
 
 /// Ink pixels per row.
 fn row_counts(ink: &[bool], width: usize, height: usize) -> Vec<usize> {
-    (0..height).map(|y| ink[y * width..(y + 1) * width].iter().filter(|&&b| b).count()).collect()
+    (0..height)
+        .map(|y| {
+            ink[y * width..(y + 1) * width]
+                .iter()
+                .filter(|&&b| b)
+                .count()
+        })
+        .collect()
 }
 
 /// Smallest line pitch (rows) a tall band is split at.
@@ -101,7 +108,9 @@ fn line_pitch(profile: &[f64]) -> Option<usize> {
 /// is one line. Cuts sit at the lowest point of the ink profile between two lines.
 fn split_band(counts: &[usize], top: usize, bottom: usize) -> Vec<usize> {
     let profile: Vec<f64> = counts[top..bottom].iter().map(|&c| c as f64).collect();
-    let Some(pitch) = line_pitch(&profile) else { return Vec::new() };
+    let Some(pitch) = line_pitch(&profile) else {
+        return Vec::new();
+    };
     if (bottom - top) as f64 <= 1.6 * pitch as f64 {
         return Vec::new();
     }
@@ -109,7 +118,10 @@ fn split_band(counts: &[usize], top: usize, bottom: usize) -> Vec<usize> {
     let radius = (pitch / 10).max(1);
     let smooth: Vec<f64> = (0..profile.len())
         .map(|i| {
-            let (a, b) = (i.saturating_sub(radius), (i + radius + 1).min(profile.len()));
+            let (a, b) = (
+                i.saturating_sub(radius),
+                (i + radius + 1).min(profile.len()),
+            );
             profile[a..b].iter().sum::<f64>() / (b - a) as f64
         })
         .collect();
@@ -152,17 +164,31 @@ fn line_segments(counts: &[usize]) -> Vec<Seg> {
     let found = bands(&rows);
     let mut heights: Vec<usize> = found.iter().map(|&(t, b)| b - t).collect();
     heights.sort_unstable();
-    let median = if heights.is_empty() { 0 } else { heights[heights.len() / 2] };
+    let median = if heights.is_empty() {
+        0
+    } else {
+        heights[heights.len() / 2]
+    };
     let mut segs = Vec::new();
     for (origin, &(top, bottom)) in found.iter().enumerate() {
         // With three or more bands, one about as tall as the typical band is a line.
-        let cuts = if found.len() >= 3 && (bottom - top) as f64 <= 1.6 * median as f64 { Vec::new() } else { split_band(counts, top, bottom) };
+        let cuts = if found.len() >= 3 && (bottom - top) as f64 <= 1.6 * median as f64 {
+            Vec::new()
+        } else {
+            split_band(counts, top, bottom)
+        };
         let mut edges = vec![top];
         edges.extend(&cuts);
         edges.push(bottom);
         let last = edges.len() - 2;
         for (k, w) in edges.windows(2).enumerate() {
-            segs.push(Seg { top: w[0], bottom: w[1], origin, split_top: k > 0, split_bottom: k < last });
+            segs.push(Seg {
+                top: w[0],
+                bottom: w[1],
+                origin,
+                split_top: k > 0,
+                split_bottom: k < last,
+            });
         }
     }
     segs
@@ -239,7 +265,9 @@ pub fn is_text_page(image: &RgbImage) -> bool {
     // Text lies in rows of letters; a drawing is a tall block of ink.
     // Lines whose ascenders and descenders touch (tight leading) form one tall band: split first.
     let counts = row_counts(&ink, width, height);
-    line_segments(&counts).iter().all(|s| (s.bottom - s.top) as f64 <= 0.10 * height as f64)
+    line_segments(&counts)
+        .iter()
+        .all(|s| (s.bottom - s.top) as f64 <= 0.10 * height as f64)
 }
 
 /// The page's lines of text, top to bottom, cut by rows of ink.
@@ -250,15 +278,21 @@ pub fn cut_lines(image: &RgbImage) -> Vec<Line> {
     let found = line_segments(&counts);
     let mut heights: Vec<usize> = found.iter().map(|s| s.bottom - s.top).collect();
     heights.sort_unstable();
-    let typical = if heights.is_empty() { 0 } else { heights[heights.len() / 2] };
+    let typical = if heights.is_empty() {
+        0
+    } else {
+        heights[heights.len() / 2]
+    };
     let mut merged: Vec<Seg> = Vec::new();
     for seg in found {
         // Dots, ellipses and diacritics a little apart from their line belong to it.
         match merged.last_mut() {
             // Only fragments: two bands as tall as a line are two lines however tight the leading.
-            Some(last) if last.origin != seg.origin
-                && ((seg.top - last.bottom) as f64) < typical as f64 / 3.0
-                && (((seg.bottom - seg.top).min(last.bottom - last.top)) as f64) < 0.4 * typical as f64 =>
+            Some(last)
+                if last.origin != seg.origin
+                    && ((seg.top - last.bottom) as f64) < typical as f64 / 3.0
+                    && (((seg.bottom - seg.top).min(last.bottom - last.top)) as f64)
+                        < 0.4 * typical as f64 =>
             {
                 last.bottom = seg.bottom;
                 last.split_bottom = seg.split_bottom;
@@ -267,7 +301,14 @@ pub fn cut_lines(image: &RgbImage) -> Vec<Line> {
         }
     }
     let mut lines = Vec::new();
-    for Seg { top, bottom, split_top, split_bottom, .. } in merged {
+    for Seg {
+        top,
+        bottom,
+        split_top,
+        split_bottom,
+        ..
+    } in merged
+    {
         if bottom - top < 4 {
             continue; // specks, rules
         }
@@ -287,7 +328,14 @@ pub fn cut_lines(image: &RgbImage) -> Vec<Line> {
         let right = (last + pad + 1).min(width);
         let upper = top.saturating_sub(pad);
         let lower = (bottom + pad).min(height);
-        let mut crop = imageops::crop_imm(image, left as u32, upper as u32, (right - left) as u32, (lower - upper) as u32).to_image();
+        let mut crop = imageops::crop_imm(
+            image,
+            left as u32,
+            upper as u32,
+            (right - left) as u32,
+            (lower - upper) as u32,
+        )
+        .to_image();
         // Next to a line it was cut from, the margin holds that line's ink: blank it.
         for y in upper..lower {
             if (split_top && y < top) || (split_bottom && y >= bottom) {
@@ -333,11 +381,23 @@ mod tests {
     #[test]
     fn text_pages_and_pictures_are_told() {
         // Rows of thin black strokes on white: text.
-        let text = page(400, 600, |x, y| if (10..=20).contains(&(y % 30)) && (40..=360).contains(&x) && x % 6 == 0 { 0 } else { 0xFFFFFF });
+        let text = page(400, 600, |x, y| {
+            if (10..=20).contains(&(y % 30)) && (40..=360).contains(&x) && x % 6 == 0 {
+                0
+            } else {
+                0xFFFFFF
+            }
+        });
         assert!(is_text_page(&text));
         assert_eq!(cut_lines(&text).len(), 20);
         // A filled coloured block: a picture.
-        let picture = page(400, 600, |x, y| if (50..=350).contains(&x) && (100..=400).contains(&y) { 0x3366AA } else { 0xFFFFFF });
+        let picture = page(400, 600, |x, y| {
+            if (50..=350).contains(&x) && (100..=400).contains(&y) {
+                0x3366AA
+            } else {
+                0xFFFFFF
+            }
+        });
         assert!(!is_text_page(&picture));
         // A blank page and a tiny page are not text.
         assert!(!is_text_page(&page(400, 600, |_, _| 0xFFFFFF)));
@@ -352,7 +412,11 @@ mod tests {
         let img = page(300, 200, |x, y| {
             let line1 = (20..32).contains(&y);
             let line2 = (60..72).contains(&y) || (75..79).contains(&y) && x % 2 == 0;
-            if (50..250).contains(&x) && (line1 || line2) && x % 3 != 0 { 0 } else { 0xFFFFFF }
+            if (50..250).contains(&x) && (line1 || line2) && x % 3 != 0 {
+                0
+            } else {
+                0xFFFFFF
+            }
         });
         let lines = cut_lines(&img);
         assert_eq!(lines.len(), 2);
@@ -365,7 +429,13 @@ mod tests {
 
     #[test]
     fn specks_are_dropped() {
-        let img = page(200, 100, |x, y| if (40..42).contains(&y) && (10..60).contains(&x) { 0 } else { 0xFFFFFF });
+        let img = page(200, 100, |x, y| {
+            if (40..42).contains(&y) && (10..60).contains(&x) {
+                0
+            } else {
+                0xFFFFFF
+            }
+        });
         assert!(cut_lines(&img).is_empty());
     }
 
@@ -386,8 +456,15 @@ mod tests {
     /// `lines` lines starting at row 30, `pitch` rows apart.
     fn dense_page(lines: u32, pitch: u32, height: u32) -> RgbImage {
         page(500, height, |x, y| {
-            let on = y >= 30 && (y - 30) / pitch < lines && (y - 30) % pitch < 26 && line_ink(x, (y - 30) % pitch);
-            if on { 0 } else { 0xFFFFFF }
+            let on = y >= 30
+                && (y - 30) / pitch < lines
+                && (y - 30) % pitch < 26
+                && line_ink(x, (y - 30) % pitch);
+            if on {
+                0
+            } else {
+                0xFFFFFF
+            }
         })
     }
 
@@ -396,10 +473,20 @@ mod tests {
         // Five lines with no empty row between them: one band of 130 rows.
         let img = dense_page(5, 26, 400);
         let lines = cut_lines(&img);
-        assert_eq!(lines.len(), 5, "{:?}", lines.iter().map(|l| (l.top, l.bottom)).collect::<Vec<_>>());
+        assert_eq!(
+            lines.len(),
+            5,
+            "{:?}",
+            lines.iter().map(|l| (l.top, l.bottom)).collect::<Vec<_>>()
+        );
         for (i, l) in lines.iter().enumerate() {
             let mid = 30 + 26 * i as u32 + 13;
-            assert!(l.top <= mid && l.bottom >= mid, "line {i} {}..{} misses row {mid}", l.top, l.bottom);
+            assert!(
+                l.top <= mid && l.bottom >= mid,
+                "line {i} {}..{} misses row {mid}",
+                l.top,
+                l.bottom
+            );
         }
         assert!(lines.windows(2).all(|w| w[0].top < w[1].top));
         // Tight leading is still prose, not a picture (the band is a third of the page).
@@ -415,24 +502,50 @@ mod tests {
             } else {
                 return 0xFFFFFF;
             };
-            if line_ink(x, rel) { 0 } else { 0xFFFFFF }
+            if line_ink(x, rel) {
+                0
+            } else {
+                0xFFFFFF
+            }
         });
         assert_eq!(cut_lines(&mixed).len(), 4);
     }
     #[test]
     fn near_lines_stay_apart_and_a_single_line_stays_whole() {
         // Lines of 12 rows 5 rows apart (a gap far smaller than a line): still one line each.
-        let tight = page(400, 300, |x, y| if (y % 17) < 12 && (10..180).contains(&y) && (40..360).contains(&x) && x % 3 != 0 { 0 } else { 0xFFFFFF });
+        let tight = page(400, 300, |x, y| {
+            if (y % 17) < 12 && (10..180).contains(&y) && (40..360).contains(&x) && x % 3 != 0 {
+                0
+            } else {
+                0xFFFFFF
+            }
+        });
         assert_eq!(cut_lines(&tight).len(), 10);
         // One line alone is not cut, however its strokes are shaped.
         assert_eq!(cut_lines(&dense_page(1, 26, 120)).len(), 1);
-        assert_eq!(cut_lines(&page(300, 120, |x, y| if (30..60).contains(&y) && (20..280).contains(&x) && (x / 5 + y / 5) % 2 == 0 { 0 } else { 0xFFFFFF })).len(), 1);
+        assert_eq!(
+            cut_lines(&page(300, 120, |x, y| {
+                if (30..60).contains(&y) && (20..280).contains(&x) && (x / 5 + y / 5) % 2 == 0 {
+                    0
+                } else {
+                    0xFFFFFF
+                }
+            }))
+            .len(),
+            1
+        );
     }
 
     #[test]
     fn tall_ink_block_is_a_picture() {
         // Thin strokes, but one block of ink rows over 10% of the page height.
-        let img = page(400, 600, |x, y| if (100..200).contains(&y) && x % 5 == 0 { 0 } else { 0xFFFFFF });
+        let img = page(400, 600, |x, y| {
+            if (100..200).contains(&y) && x % 5 == 0 {
+                0
+            } else {
+                0xFFFFFF
+            }
+        });
         assert!(!is_text_page(&img));
     }
 }

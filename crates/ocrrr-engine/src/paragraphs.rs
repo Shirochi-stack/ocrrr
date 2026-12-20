@@ -16,7 +16,8 @@ pub struct PageText {
 }
 
 /// The last syllables of a complete Korean word: particles and verb endings.
-const WORD_ENDS: &str = "의을를은는이가에와과로도만고며서다요죠네니까야지게면데듯한할된될인운른던간들";
+const WORD_ENDS: &str =
+    "의을를은는이가에와과로도만고며서다요죠네니까야지게면데듯한할된될인운른던간들";
 const ENDS: &str = ".?!…~\"”’')]」』>》";
 const OPENERS: &str = "\"“‘'[「『(<《";
 
@@ -38,7 +39,10 @@ pub(crate) fn is_cjk(c: char) -> bool {
 }
 
 fn ends_sentence(text: &str) -> bool {
-    text.trim_end().chars().last().is_some_and(|c| ENDS.contains(c))
+    text.trim_end()
+        .chars()
+        .last()
+        .is_some_and(|c| ENDS.contains(c))
 }
 
 fn whitespace_run() -> &'static Regex {
@@ -93,30 +97,47 @@ pub fn join(before: &str, after: &str) -> String {
 pub fn page_text(lines: &[Line]) -> PageText {
     let lines: Vec<&Line> = lines.iter().filter(|l| !l.text.trim().is_empty()).collect();
     if lines.is_empty() {
-        return PageText { paragraphs: Vec::new(), opens_paragraph: true };
+        return PageText {
+            paragraphs: Vec::new(),
+            opens_paragraph: true,
+        };
     }
     let mut lefts: Vec<i64> = lines.iter().map(|l| l.left as i64).collect();
     lefts.sort_unstable();
     let margin = lefts[lefts.len() / 4]; // the left edge most lines share (wrapped lines)
     let right = lines.iter().map(|l| l.right as i64).max().unwrap_or(0);
-    let mut heights: Vec<i64> = lines.iter().map(|l| l.bottom as i64 - l.top as i64).collect();
+    let mut heights: Vec<i64> = lines
+        .iter()
+        .map(|l| l.bottom as i64 - l.top as i64)
+        .collect();
     heights.sort_unstable();
     let height = heights[heights.len() / 2] as f64;
-    let opener = |text: &str| text.trim_start().chars().next().is_some_and(|c| OPENERS.contains(c));
+    let opener = |text: &str| {
+        text.trim_start()
+            .chars()
+            .next()
+            .is_some_and(|c| OPENERS.contains(c))
+    };
     let mut out: Vec<String> = Vec::new();
     let mut current = String::new();
     let mut previous: Option<&Line> = None;
     for &line in &lines {
         let indented = (line.left as i64 - margin) as f64 > height * 0.35;
-        let gap = previous.is_some_and(|p| (line.top as i64 - p.bottom as i64) as f64 > height * 1.2);
+        let gap =
+            previous.is_some_and(|p| (line.top as i64 - p.bottom as i64) as f64 > height * 1.2);
         // A line well short of the right margin that ends a sentence ends its paragraph.
         let ended = previous.is_some_and(|p| {
-            ends_sentence(&p.text) && ((right - p.right as i64) as f64 > height * 1.5 || opener(&line.text))
+            ends_sentence(&p.text)
+                && ((right - p.right as i64) as f64 > height * 1.5 || opener(&line.text))
         });
         if !current.is_empty() && (indented || gap || ended) {
             out.push(std::mem::take(&mut current));
         }
-        current = if current.is_empty() { line.text.trim().to_string() } else { join(&current, line.text.trim()) };
+        current = if current.is_empty() {
+            line.text.trim().to_string()
+        } else {
+            join(&current, line.text.trim())
+        };
         previous = Some(line);
     }
     if !current.is_empty() {
@@ -124,8 +145,14 @@ pub fn page_text(lines: &[Line]) -> PageText {
     }
     let first = lines[0];
     let opens = (first.left as i64 - margin) as f64 > height * 0.35 || opener(&first.text);
-    let paragraphs = out.into_iter().map(|p| whitespace_run().replace_all(&p, " ").into_owned()).collect();
-    PageText { paragraphs, opens_paragraph: opens }
+    let paragraphs = out
+        .into_iter()
+        .map(|p| whitespace_run().replace_all(&p, " ").into_owned())
+        .collect();
+    PageText {
+        paragraphs,
+        opens_paragraph: opens,
+    }
 }
 
 /// The paragraphs of consecutive pages, a paragraph broken across two pages made whole.
@@ -133,7 +160,10 @@ pub fn join_pages(pages: &[PageText]) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
     for page in pages {
         let mut items: Vec<String> = page.paragraphs.clone();
-        if !items.is_empty() && !page.opens_paragraph && out.last().is_some_and(|l| !ends_sentence(l)) {
+        if !items.is_empty()
+            && !page.opens_paragraph
+            && out.last().is_some_and(|l| !ends_sentence(l))
+        {
             let first = items.remove(0);
             let last = out.pop().expect("checked");
             out.push(join(&last, &first));
@@ -149,7 +179,15 @@ mod tests {
     use image::RgbImage;
 
     fn line(text: &str, left: u32, top: u32, right: u32, bottom: u32) -> Line {
-        Line { left, top, right, bottom, crop: RgbImage::new(1, 1), text: text.into(), score: 1.0 }
+        Line {
+            left,
+            top,
+            right,
+            bottom,
+            crop: RgbImage::new(1, 1),
+            text: text.into(),
+            score: 1.0,
+        }
     }
 
     #[test]
@@ -202,7 +240,10 @@ mod tests {
 
     #[test]
     fn page_text_gap_and_opening() {
-        let lines = vec![line("\"안녕\"", 20, 10, 100, 30), line("다음 문단", 20, 80, 150, 100)];
+        let lines = vec![
+            line("\"안녕\"", 20, 10, 100, 30),
+            line("다음 문단", 20, 80, 150, 100),
+        ];
         let page = page_text(&lines);
         assert_eq!(page.paragraphs, vec!["\"안녕\"", "다음 문단"]);
         assert!(page.opens_paragraph);
@@ -213,20 +254,41 @@ mod tests {
     #[test]
     fn join_pages_mends_a_broken_paragraph() {
         let pages = vec![
-            PageText { paragraphs: vec!["첫 문단.".into(), "이어지는 문".into()], opens_paragraph: true },
-            PageText { paragraphs: vec!["장이다.".into(), "새 문단.".into()], opens_paragraph: false },
+            PageText {
+                paragraphs: vec!["첫 문단.".into(), "이어지는 문".into()],
+                opens_paragraph: true,
+            },
+            PageText {
+                paragraphs: vec!["장이다.".into(), "새 문단.".into()],
+                opens_paragraph: false,
+            },
         ];
-        assert_eq!(join_pages(&pages), vec!["첫 문단.", "이어지는 문장이다.", "새 문단."]);
+        assert_eq!(
+            join_pages(&pages),
+            vec!["첫 문단.", "이어지는 문장이다.", "새 문단."]
+        );
         // A sentence end keeps the pages apart even if the next page "continues".
         let pages = vec![
-            PageText { paragraphs: vec!["끝났다.".into()], opens_paragraph: true },
-            PageText { paragraphs: vec!["다음.".into()], opens_paragraph: false },
+            PageText {
+                paragraphs: vec!["끝났다.".into()],
+                opens_paragraph: true,
+            },
+            PageText {
+                paragraphs: vec!["다음.".into()],
+                opens_paragraph: false,
+            },
         ];
         assert_eq!(join_pages(&pages), vec!["끝났다.", "다음."]);
         assert!(join_pages(&[]).is_empty());
         let pages = vec![
-            PageText { paragraphs: vec!["the quick".into()], opens_paragraph: true },
-            PageText { paragraphs: vec!["fox ran.".into()], opens_paragraph: false },
+            PageText {
+                paragraphs: vec!["the quick".into()],
+                opens_paragraph: true,
+            },
+            PageText {
+                paragraphs: vec!["fox ran.".into()],
+                opens_paragraph: false,
+            },
         ];
         assert_eq!(join_pages(&pages), vec!["the quick fox ran."]);
     }

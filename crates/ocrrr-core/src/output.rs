@@ -30,7 +30,11 @@ fn yes() -> bool {
 
 impl CleanupRule {
     pub fn new(pattern: impl Into<String>, replacement: impl Into<String>) -> Self {
-        Self { pattern: pattern.into(), replacement: replacement.into(), enabled: true }
+        Self {
+            pattern: pattern.into(),
+            replacement: replacement.into(),
+            enabled: true,
+        }
     }
 }
 
@@ -45,7 +49,10 @@ pub fn parse_cleanup_rules(json: &str) -> anyhow::Result<Vec<CleanupRule>> {
             if let Some(serde_json::Value::Array(items)) = map.get("replacements") {
                 for item in items {
                     if let Some(pair) = item.as_array() {
-                        if let (Some(p), Some(r)) = (pair.first().and_then(|v| v.as_str()), pair.get(1).and_then(|v| v.as_str())) {
+                        if let (Some(p), Some(r)) = (
+                            pair.first().and_then(|v| v.as_str()),
+                            pair.get(1).and_then(|v| v.as_str()),
+                        ) {
                             rules.push(CleanupRule::new(p, r));
                         }
                     }
@@ -77,7 +84,10 @@ pub fn natural_cmp(a: &str, b: &str) -> Ordering {
     for (x, y) in ca.iter().zip(cb.iter()) {
         let ord = if x.0 && y.0 {
             let (xt, yt) = (x.1.trim_start_matches('0'), y.1.trim_start_matches('0'));
-            xt.len().cmp(&yt.len()).then_with(|| xt.cmp(yt)).then_with(|| x.1.len().cmp(&y.1.len()))
+            xt.len()
+                .cmp(&yt.len())
+                .then_with(|| xt.cmp(yt))
+                .then_with(|| x.1.len().cmp(&y.1.len()))
         } else {
             x.1.to_lowercase().cmp(&y.1.to_lowercase())
         };
@@ -93,11 +103,15 @@ pub fn natural_cmp(a: &str, b: &str) -> Ordering {
 
 /// `_html_escape`: only `& < >`.
 pub fn html_escape(text: &str) -> String {
-    text.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;")
+    text.replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
 }
 
 fn html_unescape(text: &str) -> String {
-    text.replace("&lt;", "<").replace("&gt;", ">").replace("&amp;", "&")
+    text.replace("&lt;", "<")
+        .replace("&gt;", ">")
+        .replace("&amp;", "&")
 }
 
 fn re(cell: &'static OnceLock<Regex>, pattern: &str) -> &'static Regex {
@@ -136,7 +150,12 @@ pub fn blocks_to_html_document(blocks: &[String], title: &str) -> String {
 }
 
 /// Render blocks in the chosen format. Returns the file content.
-pub fn render_blocks(format: OutputFormat, blocks: &[String], image_base: &str, model: &str) -> String {
+pub fn render_blocks(
+    format: OutputFormat,
+    blocks: &[String],
+    image_base: &str,
+    model: &str,
+) -> String {
     match format {
         OutputFormat::Json => blocks_to_json_text(blocks, image_base, model),
         OutputFormat::Md | OutputFormat::Txt => blocks_to_plain_text(blocks),
@@ -224,7 +243,10 @@ pub fn looks_like_pinyin_line(line: &str) -> bool {
     if tokens.is_empty() {
         return false;
     }
-    let hits = tokens.iter().filter(|t| pinyin_syllables().contains(t.as_str())).count();
+    let hits = tokens
+        .iter()
+        .filter(|t| pinyin_syllables().contains(t.as_str()))
+        .count();
     line.chars().any(|c| TONE_CHARS.contains(c)) || hits as f64 / tokens.len().max(1) as f64 >= 0.75
 }
 
@@ -258,7 +280,11 @@ pub fn looks_like_romanization_line(line: &str) -> bool {
 
 /// Drop pinyin / romanization lines from `<p>` blocks (the filters the Python applied while
 /// building blocks); a paragraph left empty disappears.
-pub fn filter_blocks(blocks: Vec<String>, skip_pinyin: bool, skip_romanization: bool) -> Vec<String> {
+pub fn filter_blocks(
+    blocks: Vec<String>,
+    skip_pinyin: bool,
+    skip_romanization: bool,
+) -> Vec<String> {
     if !skip_pinyin && !skip_romanization {
         return blocks;
     }
@@ -274,7 +300,8 @@ pub fn filter_blocks(blocks: Vec<String>, skip_pinyin: bool, skip_romanization: 
             .map(|l| l.trim().to_string())
             .filter(|line| {
                 let raw = html_unescape(line);
-                !((skip_pinyin && looks_like_pinyin_line(&raw)) || (skip_romanization && looks_like_romanization_line(&raw)))
+                !((skip_pinyin && looks_like_pinyin_line(&raw))
+                    || (skip_romanization && looks_like_romanization_line(&raw)))
             })
             .filter(|l| !l.is_empty())
             .collect();
@@ -341,7 +368,10 @@ fn matching_total(a: &[char], b: &[char]) -> usize {
             bestj -= 1;
             bestsize += 1;
         }
-        while besti + bestsize < ahi && bestj + bestsize < bhi && a[besti + bestsize] == b[bestj + bestsize] {
+        while besti + bestsize < ahi
+            && bestj + bestsize < bhi
+            && a[besti + bestsize] == b[bestj + bestsize]
+        {
             bestsize += 1;
         }
         (besti, bestj, bestsize)
@@ -382,9 +412,9 @@ pub fn dedupe_blocks(blocks: &[String], min_len: usize, threshold: f32) -> Vec<S
             continue;
         }
         let start = result.len().saturating_sub(5);
-        let dup = result[start..]
-            .iter()
-            .any(|prev| prev.chars().count() >= min_len && similar(block, prev) >= threshold as f64);
+        let dup = result[start..].iter().any(|prev| {
+            prev.chars().count() >= min_len && similar(block, prev) >= threshold as f64
+        });
         if !dup {
             result.push(block.clone());
         }
@@ -469,7 +499,9 @@ impl CompiledRule {
         let mut out = String::new();
         let mut last = 0;
         for caps in self.re.captures_iter(text) {
-            let Ok(caps) = caps else { return text.to_string() };
+            let Ok(caps) = caps else {
+                return text.to_string();
+            };
             let m = caps.get(0).expect("group 0");
             out.push_str(&text[last..m.start()]);
             caps.expand(&self.replacement, &mut out);
@@ -487,7 +519,10 @@ pub fn compile_rules(rules: &[CleanupRule]) -> Vec<CompiledRule> {
         .filter_map(|r| {
             fancy_regex::Regex::new(&r.pattern)
                 .ok()
-                .map(|re| CompiledRule { re, replacement: python_replacement_to_dollar(&r.replacement) })
+                .map(|re| CompiledRule {
+                    re,
+                    replacement: python_replacement_to_dollar(&r.replacement),
+                })
         })
         .collect()
 }
@@ -524,18 +559,29 @@ pub fn apply_cleanup(blocks: Vec<String>, rules: &[CleanupRule]) -> Vec<String> 
 /// `_parse_blocks_from_html`: the `<p>...</p>` blocks of an HTML string.
 pub fn parse_blocks_from_html(html: &str) -> Vec<String> {
     static P: OnceLock<Regex> = OnceLock::new();
-    re(&P, r"(?is)<p>.*?</p>").find_iter(html).map(|m| m.as_str().to_string()).collect()
+    re(&P, r"(?is)<p>.*?</p>")
+        .find_iter(html)
+        .map(|m| m.as_str().to_string())
+        .collect()
 }
 
 /// Blocks of a finished result file (html, txt, md or json).
 pub fn read_result_blocks(path: &Path) -> anyhow::Result<Vec<String>> {
     let text = std::fs::read_to_string(path)?;
-    let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
+    let ext = path
+        .extension()
+        .and_then(|e| e.to_str())
+        .unwrap_or("")
+        .to_ascii_lowercase();
     Ok(match ext.as_str() {
         "html" | "htm" | "xhtml" => parse_blocks_from_html(&text),
         "json" => {
             let v: serde_json::Value = serde_json::from_str(&text)?;
-            text_to_blocks(v.get("blocks").and_then(|b| b.as_str()).unwrap_or(""), false, false)
+            text_to_blocks(
+                v.get("blocks").and_then(|b| b.as_str()).unwrap_or(""),
+                false,
+                false,
+            )
         }
         _ => text_to_blocks(&text, false, false),
     })
@@ -588,14 +634,26 @@ fn utc_timestamp() -> String {
         .unwrap_or(0);
     let (y, m, d) = civil_from_days(secs.div_euclid(86_400));
     let rem = secs.rem_euclid(86_400);
-    format!("{y:04}-{m:02}-{d:02}T{:02}:{:02}:{:02}Z", rem / 3600, rem % 3600 / 60, rem % 60)
+    format!(
+        "{y:04}-{m:02}-{d:02}T{:02}:{:02}:{:02}Z",
+        rem / 3600,
+        rem % 3600 / 60,
+        rem % 60
+    )
 }
 
 /// A name-derived UUID (deterministic: the same job rebuilds the same book id).
 fn uuid_from(seed: &str) -> String {
     let d = Sha256::digest(seed.as_bytes());
     let h = hex_lower(&d[..16]);
-    format!("{}-{}-{}-{}-{}", &h[0..8], &h[8..12], &h[12..16], &h[16..20], &h[20..32])
+    format!(
+        "{}-{}-{}-{}-{}",
+        &h[0..8],
+        &h[8..12],
+        &h[12..16],
+        &h[16..20],
+        &h[20..32]
+    )
 }
 
 fn hex_lower(bytes: &[u8]) -> String {
@@ -612,7 +670,10 @@ pub fn result_files(results_dir: &Path) -> Vec<PathBuf> {
             .map(|e| e.path())
             .filter(|p| {
                 p.is_file()
-                    && p.extension().and_then(|e| e.to_str()).map(|e| exts.contains(&e.to_ascii_lowercase().as_str())).unwrap_or(false)
+                    && p.extension()
+                        .and_then(|e| e.to_str())
+                        .map(|e| exts.contains(&e.to_ascii_lowercase().as_str()))
+                        .unwrap_or(false)
             })
             .collect();
         if !files.is_empty() {
@@ -629,7 +690,11 @@ pub fn export_epub(results_dir: &Path, job_name: &str) -> anyhow::Result<PathBuf
 }
 
 /// [`export_epub`] with a `dc:language` code.
-pub fn export_epub_with_language(results_dir: &Path, job_name: &str, language: &str) -> anyhow::Result<PathBuf> {
+pub fn export_epub_with_language(
+    results_dir: &Path,
+    job_name: &str,
+    language: &str,
+) -> anyhow::Result<PathBuf> {
     use zip::write::SimpleFileOptions;
     use zip::CompressionMethod;
 
@@ -637,7 +702,11 @@ pub fn export_epub_with_language(results_dir: &Path, job_name: &str, language: &
     if files.is_empty() {
         anyhow::bail!("No result files found in {}", results_dir.display());
     }
-    let title = if job_name.trim().is_empty() { "ocrrr" } else { job_name };
+    let title = if job_name.trim().is_empty() {
+        "ocrrr"
+    } else {
+        job_name
+    };
     let epub_path = results_dir.join(format!("{title}.epub"));
 
     struct Chapter {
@@ -648,13 +717,28 @@ pub fn export_epub_with_language(results_dir: &Path, job_name: &str, language: &
     }
     let mut chapters = Vec::new();
     for (i, file) in files.iter().enumerate() {
-        let stem = file.file_stem().and_then(|s| s.to_str()).unwrap_or("chapter").to_string();
+        let stem = file
+            .file_stem()
+            .and_then(|s| s.to_str())
+            .unwrap_or("chapter")
+            .to_string();
         let blocks = read_result_blocks(file).unwrap_or_default();
-        let body: String = blocks.iter().map(|b| format!("    {}\n", to_xhtml(b))).collect();
-        chapters.push(Chapter { id: format!("ch{:04}", i + 1), href: format!("chapters/ch{:04}.xhtml", i + 1), title: stem, body });
+        let body: String = blocks
+            .iter()
+            .map(|b| format!("    {}\n", to_xhtml(b)))
+            .collect();
+        chapters.push(Chapter {
+            id: format!("ch{:04}", i + 1),
+            href: format!("chapters/ch{:04}.xhtml", i + 1),
+            title: stem,
+            body,
+        });
     }
 
-    let book_id = format!("urn:uuid:{}", uuid_from(&format!("{title}|{}", chapters.len())));
+    let book_id = format!(
+        "urn:uuid:{}",
+        uuid_from(&format!("{title}|{}", chapters.len()))
+    );
     let lang = xml_escape(language);
 
     let tmp = epub_path.with_extension("epub.tmp");
@@ -674,7 +758,10 @@ pub fn export_epub_with_language(results_dir: &Path, job_name: &str, language: &
     let mut manifest = String::from("    <item id=\"nav\" href=\"nav.xhtml\" media-type=\"application/xhtml+xml\" properties=\"nav\"/>\n");
     let mut spine = String::new();
     for c in &chapters {
-        manifest.push_str(&format!("    <item id=\"{}\" href=\"{}\" media-type=\"application/xhtml+xml\"/>\n", c.id, c.href));
+        manifest.push_str(&format!(
+            "    <item id=\"{}\" href=\"{}\" media-type=\"application/xhtml+xml\"/>\n",
+            c.id, c.href
+        ));
         spine.push_str(&format!("    <itemref idref=\"{}\"/>\n", c.id));
     }
     let opf = format!(
@@ -688,7 +775,11 @@ pub fn export_epub_with_language(results_dir: &Path, job_name: &str, language: &
 
     let mut toc = String::new();
     for c in &chapters {
-        toc.push_str(&format!("      <li><a href=\"{}\">{}</a></li>\n", c.href, xml_escape(&c.title)));
+        toc.push_str(&format!(
+            "      <li><a href=\"{}\">{}</a></li>\n",
+            c.href,
+            xml_escape(&c.title)
+        ));
     }
     let nav = format!(
         "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!DOCTYPE html>\n<html xmlns=\"http://www.w3.org/1999/xhtml\" xmlns:epub=\"http://www.idpf.org/2007/ops\" xml:lang=\"{lang}\" lang=\"{lang}\">\n<head>\n  <meta charset=\"UTF-8\"/>\n  <title>{}</title>\n</head>\n<body>\n  <nav epub:type=\"toc\" id=\"toc\">\n    <h1>{}</h1>\n    <ol>\n{toc}    </ol>\n  </nav>\n</body>\n</html>\n",
@@ -739,7 +830,10 @@ mod tests {
     #[test]
     fn text_blocks_follow_python() {
         let b = text_to_blocks("line one\nline <two>\n\n\npara two\n", false, false);
-        assert_eq!(b, vec!["<p>line one<br>\nline &lt;two&gt;</p>", "<p>para two</p>"]);
+        assert_eq!(
+            b,
+            vec!["<p>line one<br>\nline &lt;two&gt;</p>", "<p>para two</p>"]
+        );
         assert!(text_to_blocks("  \n ", false, false).is_empty());
     }
 
@@ -747,10 +841,18 @@ mod tests {
     fn writers() {
         let blocks = vec![p("Hello & bye"), p("x")];
         let html = render_blocks(OutputFormat::Html, &blocks, "img_1", "m");
-        assert!(html.starts_with("<!DOCTYPE html>\n<html>\n<head>\n  <meta charset=\"UTF-8\">\n  <title>img_1</title>"));
+        assert!(html.starts_with(
+            "<!DOCTYPE html>\n<html>\n<head>\n  <meta charset=\"UTF-8\">\n  <title>img_1</title>"
+        ));
         assert!(html.contains("<body>\n<p>Hello & bye</p><p>x</p>\n</body>"));
-        assert_eq!(render_blocks(OutputFormat::Txt, &blocks, "i", "m"), "Hello & bye\n\nx");
-        assert_eq!(render_blocks(OutputFormat::Md, &blocks, "i", "m"), "Hello & bye\n\nx");
+        assert_eq!(
+            render_blocks(OutputFormat::Txt, &blocks, "i", "m"),
+            "Hello & bye\n\nx"
+        );
+        assert_eq!(
+            render_blocks(OutputFormat::Md, &blocks, "i", "m"),
+            "Hello & bye\n\nx"
+        );
         let json = render_blocks(OutputFormat::Json, &blocks, "img_1", "auto");
         let v: serde_json::Value = serde_json::from_str(&json).unwrap();
         assert_eq!(v["image"], "img_1");
@@ -761,24 +863,42 @@ mod tests {
 
     #[test]
     fn paragraph_blocks() {
-        assert_eq!(paragraphs_to_blocks(&["a < b".into(), "  ".into(), "c".into()]), vec!["<p>a &lt; b</p>", "<p>c</p>"]);
+        assert_eq!(
+            paragraphs_to_blocks(&["a < b".into(), "  ".into(), "c".into()]),
+            vec!["<p>a &lt; b</p>", "<p>c</p>"]
+        );
     }
 
     #[test]
     fn difflib_ratio_known_values() {
         // values from CPython: SequenceMatcher(None, a, b).ratio()
         assert!((similarity_ratio("abcd", "bcde") - 0.75).abs() < 1e-9);
-        assert!((similarity_ratio("hello world", "hello there world") - 2.0 * 11.0 / 28.0).abs() < 1e-9);
+        assert!(
+            (similarity_ratio("hello world", "hello there world") - 2.0 * 11.0 / 28.0).abs() < 1e-9
+        );
         assert_eq!(similarity_ratio("", ""), 1.0);
         assert_eq!(similarity_ratio("abc", "xyz"), 0.0);
-        assert!((similarity_ratio("private Thread currentThread;", "private volatile Thread currentThread;") - 58.0 / 67.0).abs() < 1e-9);
+        assert!(
+            (similarity_ratio(
+                "private Thread currentThread;",
+                "private volatile Thread currentThread;"
+            ) - 58.0 / 67.0)
+                .abs()
+                < 1e-9
+        );
     }
 
     #[test]
     fn dedupe_drops_near_duplicates_only_when_long() {
         let long = "The quick brown fox jumps over the lazy dog again and again.";
         let near = "The quick brown fox jumps over the lazy dog again and again!";
-        let blocks = vec![p(long), p("short"), p(near), p("short"), p("Completely different sentence that is long enough to count.")];
+        let blocks = vec![
+            p(long),
+            p("short"),
+            p(near),
+            p("short"),
+            p("Completely different sentence that is long enough to count."),
+        ];
         let out = dedupe_blocks(&blocks, 30, 0.85);
         assert_eq!(out.len(), 4);
         assert_eq!(out[0], blocks[0]);
@@ -810,7 +930,11 @@ mod tests {
 
     #[test]
     fn filter_blocks_drops_lines() {
-        let blocks = vec![p("nǐ hǎo<br>\n你好"), p("wǒ shì xuésheng"), p("Plain English here")];
+        let blocks = vec![
+            p("nǐ hǎo<br>\n你好"),
+            p("wǒ shì xuésheng"),
+            p("Plain English here"),
+        ];
         let out = filter_blocks(blocks.clone(), true, false);
         assert_eq!(out, vec!["<p>你好</p>", "<p>Plain English here</p>"]);
         assert_eq!(filter_blocks(blocks.clone(), false, false), blocks);
@@ -822,7 +946,11 @@ mod tests {
         let rules = vec![
             CleanupRule::new(r"\s{2,}", " "),
             CleanupRule::new("^WATERMARK$", ""),
-            CleanupRule { pattern: "Hello".into(), replacement: "Bye".into(), enabled: false },
+            CleanupRule {
+                pattern: "Hello".into(),
+                replacement: "Bye".into(),
+                enabled: false,
+            },
             CleanupRule::new("(", "broken pattern is skipped"),
             CleanupRule::new(r"(a) &amp; (b)", r"\2 and \g<1> $5"),
         ];
@@ -832,7 +960,10 @@ mod tests {
 
     #[test]
     fn cleanup_lookaround_and_backrefs() {
-        let out = apply_cleanup(vec![p("foo123 bar456")], &[CleanupRule::new(r"(?<=[a-z])(?=\d)", "-")]);
+        let out = apply_cleanup(
+            vec![p("foo123 bar456")],
+            &[CleanupRule::new(r"(?<=[a-z])(?=\d)", "-")],
+        );
         assert_eq!(out, vec!["<p>foo-123 bar-456</p>"]);
         assert_eq!(apply_cleanup(vec![p("x")], &[]), vec!["<p>x</p>"]);
     }
@@ -849,45 +980,90 @@ mod tests {
     #[test]
     fn parse_html_blocks() {
         let html = "<html><body><p>a</p>\n<P>b\nc</P></body></html>";
-        assert_eq!(parse_blocks_from_html(html), vec!["<p>a</p>", "<P>b\nc</P>"]);
+        assert_eq!(
+            parse_blocks_from_html(html),
+            vec!["<p>a</p>", "<P>b\nc</P>"]
+        );
     }
 
     fn read_zip(path: &Path) -> (Vec<String>, zip::ZipArchive<std::fs::File>) {
         let mut ar = zip::ZipArchive::new(std::fs::File::open(path).unwrap()).unwrap();
-        let names = (0..ar.len()).map(|i| ar.by_index(i).unwrap().name().unwrap().to_string()).collect();
+        let names = (0..ar.len())
+            .map(|i| ar.by_index(i).unwrap().name().unwrap().to_string())
+            .collect();
         (names, ar)
     }
 
     #[test]
     fn epub_structure() {
         let dir = tempfile::tempdir().unwrap();
-        for (name, body) in [("p10", "ten &amp; x"), ("p2", "two<br>\nlines"), ("p1", "one")] {
-            std::fs::write(dir.path().join(format!("{name}.html")), blocks_to_html_document(&[p(body)], name)).unwrap();
+        for (name, body) in [
+            ("p10", "ten &amp; x"),
+            ("p2", "two<br>\nlines"),
+            ("p1", "one"),
+        ] {
+            std::fs::write(
+                dir.path().join(format!("{name}.html")),
+                blocks_to_html_document(&[p(body)], name),
+            )
+            .unwrap();
         }
         std::fs::write(dir.path().join("notes.txt"), "ignored when html exists").unwrap();
         let epub = export_epub(dir.path(), "My Job").unwrap();
         assert_eq!(epub.file_name().unwrap(), "My Job.epub");
         let (names, mut ar) = read_zip(&epub);
         assert_eq!(names[0], "mimetype");
-        assert_eq!(ar.by_index(0).unwrap().compression(), zip::CompressionMethod::Stored);
+        assert_eq!(
+            ar.by_index(0).unwrap().compression(),
+            zip::CompressionMethod::Stored
+        );
         let mut mt = String::new();
-        ar.by_name("mimetype").unwrap().read_to_string(&mut mt).unwrap();
+        ar.by_name("mimetype")
+            .unwrap()
+            .read_to_string(&mut mt)
+            .unwrap();
         assert_eq!(mt, "application/epub+zip");
-        for n in ["META-INF/container.xml", "OEBPS/content.opf", "OEBPS/nav.xhtml", "OEBPS/chapters/ch0001.xhtml", "OEBPS/chapters/ch0003.xhtml"] {
+        for n in [
+            "META-INF/container.xml",
+            "OEBPS/content.opf",
+            "OEBPS/nav.xhtml",
+            "OEBPS/chapters/ch0001.xhtml",
+            "OEBPS/chapters/ch0003.xhtml",
+        ] {
             assert!(names.iter().any(|x| x == n), "missing {n}: {names:?}");
         }
         assert!(!names.iter().any(|x| x.contains("ch0004")));
         let mut opf = String::new();
-        ar.by_name("OEBPS/content.opf").unwrap().read_to_string(&mut opf).unwrap();
-        assert!(opf.contains("version=\"3.0\"") && opf.contains("properties=\"nav\"") && opf.contains("<dc:title>My Job</dc:title>"));
+        ar.by_name("OEBPS/content.opf")
+            .unwrap()
+            .read_to_string(&mut opf)
+            .unwrap();
+        assert!(
+            opf.contains("version=\"3.0\"")
+                && opf.contains("properties=\"nav\"")
+                && opf.contains("<dc:title>My Job</dc:title>")
+        );
         assert!(opf.contains("dcterms:modified"));
         let mut nav = String::new();
-        ar.by_name("OEBPS/nav.xhtml").unwrap().read_to_string(&mut nav).unwrap();
-        let (a, b, c) = (nav.find(">p1<").unwrap(), nav.find(">p2<").unwrap(), nav.find(">p10<").unwrap());
+        ar.by_name("OEBPS/nav.xhtml")
+            .unwrap()
+            .read_to_string(&mut nav)
+            .unwrap();
+        let (a, b, c) = (
+            nav.find(">p1<").unwrap(),
+            nav.find(">p2<").unwrap(),
+            nav.find(">p10<").unwrap(),
+        );
         assert!(a < b && b < c, "natural order in nav");
         let mut ch2 = String::new();
-        ar.by_name("OEBPS/chapters/ch0002.xhtml").unwrap().read_to_string(&mut ch2).unwrap();
-        assert!(ch2.contains("<h1>p2</h1>") && ch2.contains("two<br/>"), "{ch2}");
+        ar.by_name("OEBPS/chapters/ch0002.xhtml")
+            .unwrap()
+            .read_to_string(&mut ch2)
+            .unwrap();
+        assert!(
+            ch2.contains("<h1>p2</h1>") && ch2.contains("two<br/>"),
+            "{ch2}"
+        );
     }
 
     #[test]
@@ -898,7 +1074,10 @@ mod tests {
 
     #[test]
     fn xhtml_fixes_ampersands() {
-        assert_eq!(to_xhtml("<p>a & b &amp; c &copy; d&e</p>"), "<p>a &amp; b &amp; c &copy; d&amp;e</p>");
+        assert_eq!(
+            to_xhtml("<p>a & b &amp; c &copy; d&e</p>"),
+            "<p>a &amp; b &amp; c &copy; d&amp;e</p>"
+        );
     }
 
     #[test]

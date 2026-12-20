@@ -85,11 +85,23 @@ fn build_models() -> Vec<ModelSpec> {
             model: "onnx/model.onnx".into(),
             dict: None,
             characters: Some("preprocessor_config.json".into()),
-            languages: vec![Korean, Japanese, ChineseSimplified, ChineseTraditional, English],
+            languages: vec![
+                Korean,
+                Japanese,
+                ChineseSimplified,
+                ChineseTraditional,
+                English,
+            ],
             size_hint: 27_076_530,
             input_height: DEFAULT_INPUT_HEIGHT,
         },
-        monkt("ppocrv5-korean", "PP-OCRv5 Korean (13 MB)", "korean", 13_448_703, &[Korean, English]),
+        monkt(
+            "ppocrv5-korean",
+            "PP-OCRv5 Korean (13 MB)",
+            "korean",
+            13_448_703,
+            &[Korean, English],
+        ),
         monkt(
             "ppocrv5-chinese",
             "PP-OCRv5 Chinese + Japanese + English (84 MB)",
@@ -119,15 +131,69 @@ fn build_models() -> Vec<ModelSpec> {
             size_hint: 9_757_714,
             input_height: DEFAULT_INPUT_HEIGHT,
         },
-        monkt("ppocrv5-english", "PP-OCRv5 English (8 MB)", "english", 7_832_304, &[English]),
-        monkt("ppocrv5-latin", "PP-OCRv5 Latin: French, German, Spanish... (8 MB)", "latin", 7_864_466, &[Latin, English]),
-        monkt("ppocrv5-cyrillic", "PP-OCRv5 Cyrillic: Russian, Ukrainian... (8 MB)", "eslav", 7_871_755, &[Cyrillic]),
-        monkt("ppocrv5-arabic", "PP-OCRv5 Arabic (9 MB)", "arabic", 8_979_069, &[Arabic]),
-        monkt("ppocrv5-greek", "PP-OCRv5 Greek (8 MB)", "greek", 7_792_303, &[Greek]),
-        monkt("ppocrv5-thai", "PP-OCRv5 Thai (8 MB)", "thai", 7_875_247, &[Thai]),
-        monkt("ppocrv5-devanagari", "PP-OCRv5 Devanagari: Hindi, Marathi... (9 MB)", "hindi", 8_980_732, &[Devanagari]),
-        monkt("ppocrv5-tamil", "PP-OCRv5 Tamil (9 MB)", "tamil", 8_970_436, &[Tamil]),
-        monkt("ppocrv5-telugu", "PP-OCRv5 Telugu (9 MB)", "telugu", 8_976_493, &[Telugu]),
+        monkt(
+            "ppocrv5-english",
+            "PP-OCRv5 English (8 MB)",
+            "english",
+            7_832_304,
+            &[English],
+        ),
+        monkt(
+            "ppocrv5-latin",
+            "PP-OCRv5 Latin: French, German, Spanish... (8 MB)",
+            "latin",
+            7_864_466,
+            &[Latin, English],
+        ),
+        monkt(
+            "ppocrv5-cyrillic",
+            "PP-OCRv5 Cyrillic: Russian, Ukrainian... (8 MB)",
+            "eslav",
+            7_871_755,
+            &[Cyrillic],
+        ),
+        monkt(
+            "ppocrv5-arabic",
+            "PP-OCRv5 Arabic (9 MB)",
+            "arabic",
+            8_979_069,
+            &[Arabic],
+        ),
+        monkt(
+            "ppocrv5-greek",
+            "PP-OCRv5 Greek (8 MB)",
+            "greek",
+            7_792_303,
+            &[Greek],
+        ),
+        monkt(
+            "ppocrv5-thai",
+            "PP-OCRv5 Thai (8 MB)",
+            "thai",
+            7_875_247,
+            &[Thai],
+        ),
+        monkt(
+            "ppocrv5-devanagari",
+            "PP-OCRv5 Devanagari: Hindi, Marathi... (9 MB)",
+            "hindi",
+            8_980_732,
+            &[Devanagari],
+        ),
+        monkt(
+            "ppocrv5-tamil",
+            "PP-OCRv5 Tamil (9 MB)",
+            "tamil",
+            8_970_436,
+            &[Tamil],
+        ),
+        monkt(
+            "ppocrv5-telugu",
+            "PP-OCRv5 Telugu (9 MB)",
+            "telugu",
+            8_976_493,
+            &[Telugu],
+        ),
     ]
 }
 
@@ -204,7 +270,8 @@ pub fn auto_model(language: Language) -> Option<&'static ModelSpec> {
     auto_model_key(language).and_then(model_by_key)
 }
 
-const BAD_CUSTOM: &str = "A custom OCR model id looks like owner/name (optionally owner/name/folder).";
+const BAD_CUSTOM: &str =
+    "A custom OCR model id looks like owner/name (optionally owner/name/folder).";
 
 fn sanitize(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
@@ -227,7 +294,12 @@ fn sanitize(text: &str) -> String {
 pub fn resolve_custom(id: &str) -> Result<ModelSpec> {
     let bad = || ModelError::Unavailable(BAD_CUSTOM.into());
     let mut custom = id.trim().trim_matches('/');
-    for prefix in ["https://huggingface.co/", "http://huggingface.co/", "huggingface.co/", "https://hf.co/"] {
+    for prefix in [
+        "https://huggingface.co/",
+        "http://huggingface.co/",
+        "huggingface.co/",
+        "https://hf.co/",
+    ] {
         if let Some(rest) = custom.strip_prefix(prefix) {
             custom = rest;
             break;
@@ -235,7 +307,11 @@ pub fn resolve_custom(id: &str) -> Result<ModelSpec> {
     }
     let custom = custom.trim_matches('/');
     let mut parts: Vec<&str> = custom.split('/').collect();
-    if parts.len() < 2 || parts.iter().any(|p| p.is_empty() || *p == "." || *p == "..") {
+    if parts.len() < 2
+        || parts
+            .iter()
+            .any(|p| p.is_empty() || *p == "." || *p == "..")
+    {
         return Err(bad());
     }
     // A browser URL: owner/name/tree/main/folder (or blob / resolve).
@@ -243,7 +319,10 @@ pub fn resolve_custom(id: &str) -> Result<ModelSpec> {
         parts.drain(2..4);
     }
     // Owner and name must look like Hugging Face ids; the folder may be anything but is kept as is.
-    let valid = |s: &str| s.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-'));
+    let valid = |s: &str| {
+        s.chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-'))
+    };
     if !valid(parts[0]) || !valid(parts[1]) {
         return Err(bad());
     }
@@ -271,7 +350,11 @@ mod tests {
     fn keys_unique_and_auto_covers_languages() {
         let models = local_models();
         for (i, m) in models.iter().enumerate() {
-            assert!(models[i + 1..].iter().all(|o| o.key != m.key), "dup {}", m.key);
+            assert!(
+                models[i + 1..].iter().all(|o| o.key != m.key),
+                "dup {}",
+                m.key
+            );
             assert!(m.dict.is_some() ^ m.characters.is_some(), "{}", m.key);
             assert!(m.model.ends_with(".onnx"));
             assert_eq!(m.input_height, 48);
@@ -282,12 +365,19 @@ mod tests {
                 Language::Auto => assert!(auto_model(lang).is_none()),
                 _ => {
                     let m = auto_model(lang).unwrap_or_else(|| panic!("no model for {lang:?}"));
-                    assert!(m.languages.contains(&lang), "{} should read {lang:?}", m.key);
+                    assert!(
+                        m.languages.contains(&lang),
+                        "{} should read {lang:?}",
+                        m.key
+                    );
                 }
             }
         }
         assert_eq!(auto_model(Language::Korean).unwrap().key, "qota");
-        assert_eq!(auto_model(Language::English).unwrap().key, "ppocrv5-english");
+        assert_eq!(
+            auto_model(Language::English).unwrap().key,
+            "ppocrv5-english"
+        );
     }
 
     #[test]
@@ -301,13 +391,28 @@ mod tests {
     #[test]
     fn custom_ids() {
         let s = resolve_custom("owner/name").unwrap();
-        assert_eq!((s.repo.as_str(), s.model.as_str(), s.key.as_str()), ("owner/name", "", "custom-owner_name"));
+        assert_eq!(
+            (s.repo.as_str(), s.model.as_str(), s.key.as_str()),
+            ("owner/name", "", "custom-owner_name")
+        );
         assert!(s.is_custom());
         let s = resolve_custom(" https://huggingface.co/owner/na.me/sub/dir/ ").unwrap();
-        assert_eq!((s.repo.as_str(), s.model.as_str(), s.key.as_str()), ("owner/na.me", "sub/dir", "custom-owner_na.me_sub_dir"));
+        assert_eq!(
+            (s.repo.as_str(), s.model.as_str(), s.key.as_str()),
+            ("owner/na.me", "sub/dir", "custom-owner_na.me_sub_dir")
+        );
         let s = resolve_custom("https://huggingface.co/owner/name/tree/main/onnx").unwrap();
         assert_eq!((s.repo.as_str(), s.model.as_str()), ("owner/name", "onnx"));
-        for bad in ["", "owner", "/", "owner//x", "../x", "a b/c", "owner/name/../x", "https://huggingface.co/"] {
+        for bad in [
+            "",
+            "owner",
+            "/",
+            "owner//x",
+            "../x",
+            "a b/c",
+            "owner/name/../x",
+            "https://huggingface.co/",
+        ] {
             assert!(resolve_custom(bad).is_err(), "{bad:?}");
         }
     }

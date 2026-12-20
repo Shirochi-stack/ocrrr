@@ -55,30 +55,80 @@ fn load_font(names: &[&str], url: &str) -> FontVec {
             }
         }
     }
-    let dest = cache().join("fonts").join(url.rsplit('/').next().unwrap().replace("%5B", "[").replace("%5D", "]"));
+    let dest = cache().join("fonts").join(
+        url.rsplit('/')
+            .next()
+            .unwrap()
+            .replace("%5B", "[")
+            .replace("%5D", "]"),
+    );
     if !dest.is_file() || dest.metadata().map(|m| m.len() < 10_000).unwrap_or(true) {
         std::fs::create_dir_all(dest.parent().unwrap()).unwrap();
         eprintln!("downloading font {url}");
-        let ok = Command::new("curl").args(["-sSL", "--fail", "-o"]).arg(&dest).arg(url).status().map(|s| s.success()).unwrap_or(false);
-        assert!(ok, "no system font among {names:?} and the download of {url} failed");
+        let ok = Command::new("curl")
+            .args(["-sSL", "--fail", "-o"])
+            .arg(&dest)
+            .arg(url)
+            .status()
+            .map(|s| s.success())
+            .unwrap_or(false);
+        assert!(
+            ok,
+            "no system font among {names:?} and the download of {url} failed"
+        );
     }
     FontVec::try_from_vec(std::fs::read(&dest).unwrap()).expect("font parses")
 }
 
 fn latin_font() -> FontVec {
-    load_font(&["arial.ttf", "Arial.ttf", "Arial Unicode.ttf", "NotoSans-Regular.ttf", "DejaVuSans.ttf", "LiberationSans-Regular.ttf"], &format!("{GF}/notosans/NotoSans%5Bwdth,wght%5D.ttf"))
+    load_font(
+        &[
+            "arial.ttf",
+            "Arial.ttf",
+            "Arial Unicode.ttf",
+            "NotoSans-Regular.ttf",
+            "DejaVuSans.ttf",
+            "LiberationSans-Regular.ttf",
+        ],
+        &format!("{GF}/notosans/NotoSans%5Bwdth,wght%5D.ttf"),
+    )
 }
 fn greek_font() -> FontVec {
     latin_font()
 }
 fn korean_font() -> FontVec {
-    load_font(&["malgun.ttf", "AppleSDGothicNeo.ttc", "NotoSansKR-Regular.otf", "NotoSansCJK-Regular.ttc"], &format!("{GF}/notosanskr/NotoSansKR%5Bwght%5D.ttf"))
+    load_font(
+        &[
+            "malgun.ttf",
+            "AppleSDGothicNeo.ttc",
+            "NotoSansKR-Regular.otf",
+            "NotoSansCJK-Regular.ttc",
+        ],
+        &format!("{GF}/notosanskr/NotoSansKR%5Bwght%5D.ttf"),
+    )
 }
 fn japanese_font() -> FontVec {
-    load_font(&["msgothic.ttc", "YuGothR.ttc", "meiryo.ttc", "NotoSansJP-Regular.otf", "NotoSansCJK-Regular.ttc"], &format!("{GF}/notosansjp/NotoSansJP%5Bwght%5D.ttf"))
+    load_font(
+        &[
+            "msgothic.ttc",
+            "YuGothR.ttc",
+            "meiryo.ttc",
+            "NotoSansJP-Regular.otf",
+            "NotoSansCJK-Regular.ttc",
+        ],
+        &format!("{GF}/notosansjp/NotoSansJP%5Bwght%5D.ttf"),
+    )
 }
 fn chinese_font() -> FontVec {
-    load_font(&["msyh.ttc", "simsun.ttc", "NotoSansSC-Regular.otf", "NotoSansCJK-Regular.ttc"], &format!("{GF}/notosanssc/NotoSansSC%5Bwght%5D.ttf"))
+    load_font(
+        &[
+            "msyh.ttc",
+            "simsun.ttc",
+            "NotoSansSC-Regular.otf",
+            "NotoSansCJK-Regular.ttc",
+        ],
+        &format!("{GF}/notosanssc/NotoSansSC%5Bwght%5D.ttf"),
+    )
 }
 
 // -- rendering ---------------------------------------------------------------------------------
@@ -103,7 +153,8 @@ fn draw(img: &mut RgbImage, font: &FontVec, size: f32, x: f32, y: f32, text: &st
                 if px >= 0 && py >= 0 && (px as u32) < img.width() && (py as u32) < img.height() {
                     let dst = img.get_pixel_mut(px as u32, py as u32);
                     for k in 0..3 {
-                        dst.0[k] = (dst.0[k] as f32 * (1.0 - cov) + color[k] as f32 * cov).round() as u8;
+                        dst.0[k] =
+                            (dst.0[k] as f32 * (1.0 - cov) + color[k] as f32 * cov).round() as u8;
                     }
                 }
             });
@@ -131,7 +182,11 @@ fn edit_distance(a: &[char], b: &[char]) -> usize {
     for i in 1..=a.len() {
         let mut cur = vec![i];
         for j in 1..=b.len() {
-            cur.push((prev[j] + 1).min(cur[j - 1] + 1).min(prev[j - 1] + usize::from(a[i - 1] != b[j - 1])));
+            cur.push(
+                (prev[j] + 1)
+                    .min(cur[j - 1] + 1)
+                    .min(prev[j - 1] + usize::from(a[i - 1] != b[j - 1])),
+            );
         }
         prev = cur;
     }
@@ -161,8 +216,18 @@ fn job(dir: &Path, name: &str, img: &RgbImage, model: ModelChoice, language: Lan
     std::fs::create_dir_all(&keep).unwrap();
     img.save(keep.join(format!("{name}.png"))).unwrap();
     let out = dir.join("out");
-    let config = PipelineConfig { model, language, output_format: OutputFormat::Txt, ..PipelineConfig::default() };
-    let job = Job { inputs: vec![inputs], output_dir: out, job_name: name.to_string(), config };
+    let config = PipelineConfig {
+        model,
+        language,
+        output_format: OutputFormat::Txt,
+        ..PipelineConfig::default()
+    };
+    let job = Job {
+        inputs: vec![inputs],
+        output_dir: out,
+        job_name: name.to_string(),
+        config,
+    };
     let log = Mutex::new(Vec::new());
     let events = |e: Event| match e {
         Event::Log(l) => {
@@ -174,12 +239,17 @@ fn job(dir: &Path, name: &str, img: &RgbImage, model: ModelChoice, language: Lan
         Event::ImageFailed { error, .. } => panic!("{name}: image failed: {error}"),
     };
     let t = Instant::now();
-    let summary = run_job(&job, &AtomicBool::new(false), &events).unwrap_or_else(|e| panic!("{name}: job failed: {e:#}"));
+    let summary = run_job(&job, &AtomicBool::new(false), &events)
+        .unwrap_or_else(|e| panic!("{name}: job failed: {e:#}"));
     let secs = t.elapsed().as_secs_f64();
     assert_eq!(summary.failed, 0, "{name}");
     assert_eq!(summary.processed, 1, "{name}");
     let text = std::fs::read_to_string(&summary.outputs[0]).unwrap();
-    Run { text, log: log.into_inner().unwrap(), secs }
+    Run {
+        text,
+        log: log.into_inner().unwrap(),
+        secs,
+    }
 }
 
 struct Case {
@@ -216,7 +286,11 @@ fn local_ocr_end_to_end() {
             Case {
                 name: "english",
                 lang: Language::English,
-                lines: &["The quick brown fox jumps over the lazy dog.", "Reading text from images is a useful skill.", "Nothing is impossible to a willing heart."],
+                lines: &[
+                    "The quick brown fox jumps over the lazy dog.",
+                    "Reading text from images is a useful skill.",
+                    "Nothing is impossible to a willing heart.",
+                ],
                 bg: WHITE,
                 fg: BLACK,
             },
@@ -227,7 +301,11 @@ fn local_ocr_end_to_end() {
             Case {
                 name: "korean",
                 lang: Language::Korean,
-                lines: &["빠른 갈색 여우가 게으른 개를 뛰어넘었다.", "이미지에서 글자를 읽는 것은 유용하다.", "마음먹으면 불가능한 일은 없다."],
+                lines: &[
+                    "빠른 갈색 여우가 게으른 개를 뛰어넘었다.",
+                    "이미지에서 글자를 읽는 것은 유용하다.",
+                    "마음먹으면 불가능한 일은 없다.",
+                ],
                 bg: WHITE,
                 fg: BLACK,
             },
@@ -238,7 +316,11 @@ fn local_ocr_end_to_end() {
             Case {
                 name: "japanese",
                 lang: Language::Japanese,
-                lines: &["これは日本語のテストです。", "吾輩は猫である。名前はまだ無い。", "どこで生れたかとんと見当がつかぬ。"],
+                lines: &[
+                    "これは日本語のテストです。",
+                    "吾輩は猫である。名前はまだ無い。",
+                    "どこで生れたかとんと見当がつかぬ。",
+                ],
                 bg: WHITE,
                 fg: BLACK,
             },
@@ -249,7 +331,11 @@ fn local_ocr_end_to_end() {
             Case {
                 name: "chinese",
                 lang: Language::ChineseSimplified,
-                lines: &["这是一个中文测试句子。", "天下大势，分久必合，合久必分。", "学而时习之，不亦说乎。"],
+                lines: &[
+                    "这是一个中文测试句子。",
+                    "天下大势，分久必合，合久必分。",
+                    "学而时习之，不亦说乎。",
+                ],
                 bg: WHITE,
                 fg: BLACK,
             },
@@ -260,7 +346,11 @@ fn local_ocr_end_to_end() {
             Case {
                 name: "russian",
                 lang: Language::Cyrillic,
-                lines: &["Быстрая коричневая лиса прыгает через собаку.", "Чтение текста с изображений полезно.", "Нет ничего невозможного для желающего сердца."],
+                lines: &[
+                    "Быстрая коричневая лиса прыгает через собаку.",
+                    "Чтение текста с изображений полезно.",
+                    "Нет ничего невозможного для желающего сердца.",
+                ],
                 bg: WHITE,
                 fg: BLACK,
             },
@@ -271,7 +361,11 @@ fn local_ocr_end_to_end() {
             Case {
                 name: "greek",
                 lang: Language::Greek,
-                lines: &["Η γρήγορη καφέ αλεπού πηδά πάνω από το σκυλί.", "Η ανάγνωση κειμένου από εικόνες είναι χρήσιμη.", "Τίποτα δεν είναι αδύνατο για μια θελημένη καρδιά."],
+                lines: &[
+                    "Η γρήγορη καφέ αλεπού πηδά πάνω από το σκυλί.",
+                    "Η ανάγνωση κειμένου από εικόνες είναι χρήσιμη.",
+                    "Τίποτα δεν είναι αδύνατο για μια θελημένη καρδιά.",
+                ],
                 bg: WHITE,
                 fg: BLACK,
             },
@@ -283,7 +377,11 @@ fn local_ocr_end_to_end() {
             Case {
                 name: "russian_colour",
                 lang: Language::Cyrillic,
-                lines: &["Быстрая коричневая лиса прыгает через собаку.", "Чтение текста с изображений полезно.", "Нет ничего невозможного для желающего сердца."],
+                lines: &[
+                    "Быстрая коричневая лиса прыгает через собаку.",
+                    "Чтение текста с изображений полезно.",
+                    "Нет ничего невозможного для желающего сердца.",
+                ],
                 bg: [43, 76, 126],
                 fg: [245, 230, 200],
             },
@@ -294,7 +392,11 @@ fn local_ocr_end_to_end() {
             Case {
                 name: "english_colour",
                 lang: Language::English,
-                lines: &["The quick brown fox jumps over the lazy dog.", "Reading text from images is a useful skill.", "Nothing is impossible to a willing heart."],
+                lines: &[
+                    "The quick brown fox jumps over the lazy dog.",
+                    "Reading text from images is a useful skill.",
+                    "Nothing is impossible to a willing heart.",
+                ],
                 bg: [244, 213, 141],
                 fg: [27, 27, 58],
             },
@@ -305,7 +407,11 @@ fn local_ocr_end_to_end() {
             Case {
                 name: "korean_colour",
                 lang: Language::Korean,
-                lines: &["빠른 갈색 여우가 게으른 개를 뛰어넘었다.", "이미지에서 글자를 읽는 것은 유용하다.", "마음먹으면 불가능한 일은 없다."],
+                lines: &[
+                    "빠른 갈색 여우가 게으른 개를 뛰어넘었다.",
+                    "이미지에서 글자를 읽는 것은 유용하다.",
+                    "마음먹으면 불가능한 일은 없다.",
+                ],
                 bg: [30, 61, 47],
                 fg: [234, 234, 234],
             },
@@ -319,25 +425,64 @@ fn local_ocr_end_to_end() {
         let img = page(font, *size, case.lines, case.bg, case.fg);
         let want = case.lines.join(" ");
         // Model Auto + language Auto: detection picks the language and the model.
-        let run = job(tmp.path(), case.name, &img, ModelChoice::Auto, Language::Auto);
+        let run = job(
+            tmp.path(),
+            case.name,
+            &img,
+            ModelChoice::Auto,
+            Language::Auto,
+        );
         let rate = cer(&want, &run.text);
-        let detected = run.log.iter().find(|l| l.starts_with("Detected language:")).cloned().unwrap_or_default();
-        eprintln!("{:<16} CER {:.3} in {:.1}s  {detected}\n    got: {:?}", case.name, rate, run.secs, run.text.trim());
-        report.push(format!("{:<16} CER {:.3} {:>6.1}s", case.name, rate, run.secs));
-        assert!(rate <= MAX_CER, "{}: CER {rate:.3} > {MAX_CER}: want {want:?} got {:?}", case.name, run.text);
+        let detected = run
+            .log
+            .iter()
+            .find(|l| l.starts_with("Detected language:"))
+            .cloned()
+            .unwrap_or_default();
+        eprintln!(
+            "{:<16} CER {:.3} in {:.1}s  {detected}\n    got: {:?}",
+            case.name,
+            rate,
+            run.secs,
+            run.text.trim()
+        );
+        report.push(format!(
+            "{:<16} CER {:.3} {:>6.1}s",
+            case.name, rate, run.secs
+        ));
+        assert!(
+            rate <= MAX_CER,
+            "{}: CER {rate:.3} > {MAX_CER}: want {want:?} got {:?}",
+            case.name,
+            run.text
+        );
         let want_lang = case.lang.label();
-        assert!(detected.contains(want_lang), "{}: expected detection of {want_lang}, log {detected:?}", case.name);
+        assert!(
+            detected.contains(want_lang),
+            "{}: expected detection of {want_lang}, log {detected:?}",
+            case.name
+        );
     }
 
     // An explicit language skips detection entirely.
     {
         let (case, font, size) = &cases[1];
         let img = page(font, *size, case.lines, WHITE, BLACK);
-        let run = job(tmp.path(), "korean_explicit", &img, ModelChoice::Auto, Language::Korean);
+        let run = job(
+            tmp.path(),
+            "korean_explicit",
+            &img,
+            ModelChoice::Auto,
+            Language::Korean,
+        );
         let rate = cer(&case.lines.join(" "), &run.text);
         eprintln!("korean_explicit  CER {rate:.3} in {:.1}s", run.secs);
         assert!(rate <= MAX_CER, "got {:?}", run.text);
-        assert!(!run.log.iter().any(|l| l.starts_with("Detected language")), "explicit language must not detect: {:?}", run.log);
+        assert!(
+            !run.log.iter().any(|l| l.starts_with("Detected language")),
+            "explicit language must not detect: {:?}",
+            run.log
+        );
         report.push(format!("korean_explicit  CER {rate:.3} {:>6.1}s", run.secs));
     }
 
@@ -345,7 +490,13 @@ fn local_ocr_end_to_end() {
     {
         let (case, font, size) = &cases[0];
         let img = page(font, *size, case.lines, WHITE, BLACK);
-        let run = job(tmp.path(), "custom_english", &img, ModelChoice::Custom("monkt/paddleocr-onnx/languages/english".into()), Language::Auto);
+        let run = job(
+            tmp.path(),
+            "custom_english",
+            &img,
+            ModelChoice::Custom("monkt/paddleocr-onnx/languages/english".into()),
+            Language::Auto,
+        );
         let rate = cer(&case.lines.join(" "), &run.text);
         eprintln!("custom_english   CER {rate:.3} in {:.1}s", run.secs);
         assert!(rate <= MAX_CER, "got {:?}", run.text);
@@ -355,7 +506,13 @@ fn local_ocr_end_to_end() {
     // GGUF repos are refused with a clear message (a small public GGUF-only repo).
     {
         let ocr = LocalOcr::with_default_store(true);
-        let err = ocr.prepare(&ModelChoice::Custom("ggml-org/tiny-llamas".into()), Language::Auto, &|_| {}).expect_err("a GGUF repo must be refused");
+        let err = ocr
+            .prepare(
+                &ModelChoice::Custom("ggml-org/tiny-llamas".into()),
+                Language::Auto,
+                &|_| {},
+            )
+            .expect_err("a GGUF repo must be refused");
         let msg = format!("{err:#}");
         eprintln!("gguf refusal: {msg}");
         assert!(msg.contains("GGUF"), "{msg}");

@@ -1,4 +1,4 @@
-﻿//! Source languages, and guessing a language from recognized text by Unicode script.
+//! Source languages, and guessing a language from recognized text by Unicode script.
 
 use serde::{Deserialize, Serialize};
 
@@ -96,29 +96,36 @@ impl Language {
             "" | "auto" | "auto-detect" | "autodetect" | "detect" => Language::Auto,
             "ko" | "kor" | "ko-kr" | "korean" | "hangul" => Language::Korean,
             "ja" | "jp" | "jpn" | "ja-jp" | "japanese" => Language::Japanese,
-            "zh" | "zh-cn" | "zh-hans" | "zh-sg" | "chi" | "zho" | "cn" | "chinese" | "chinese-simplified"
-            | "simplified-chinese" | "simplified" => Language::ChineseSimplified,
-            "zh-tw" | "zh-hant" | "zh-hk" | "zh-mo" | "cht" | "chinese-traditional" | "traditional-chinese"
+            "zh" | "zh-cn" | "zh-hans" | "zh-sg" | "chi" | "zho" | "cn" | "chinese"
+            | "chinese-simplified" | "simplified-chinese" | "simplified" => {
+                Language::ChineseSimplified
+            }
+            "zh-tw"
+            | "zh-hant"
+            | "zh-hk"
+            | "zh-mo"
+            | "cht"
+            | "chinese-traditional"
+            | "traditional-chinese"
             | "traditional" => Language::ChineseTraditional,
             "en" | "eng" | "en-us" | "en-gb" | "english" => Language::English,
-            "latin" | "fr" | "fra" | "fre" | "de" | "deu" | "ger" | "es" | "spa" | "it" | "ita" | "pt" | "por"
-            | "pt-br" | "nl" | "nld" | "dut" | "pl" | "cs" | "sk" | "sl" | "hr" | "hu" | "ro" | "sv" | "da"
-            | "no" | "nb" | "nn" | "fi" | "tr" | "vi" | "id" | "ms" | "ca" | "gl" | "eu" | "lt" | "lv" | "et"
-            | "sq" | "is" | "af" | "tl" | "fil" | "la" | "french" | "german" | "spanish" | "italian"
-            | "portuguese" | "dutch" | "polish" | "czech" | "slovak" | "slovenian" | "croatian" | "hungarian"
-            | "romanian" | "swedish" | "danish" | "norwegian" | "finnish" | "turkish" | "vietnamese"
-            | "indonesian" | "malay" | "catalan" => Language::Latin,
-            "cyrillic" | "ru" | "rus" | "uk" | "ukr" | "be" | "bg" | "bul" | "sr" | "mk" | "kk" | "ky" | "mn"
-            | "tg" | "russian" | "ukrainian" | "belarusian" | "bulgarian" | "serbian" | "macedonian"
-            | "kazakh" => Language::Cyrillic,
-            "ar" | "ara" | "fa" | "per" | "fas" | "ur" | "ug" | "ps" | "arabic" | "persian" | "farsi" | "urdu" => {
-                Language::Arabic
-            }
+            "latin" | "fr" | "fra" | "fre" | "de" | "deu" | "ger" | "es" | "spa" | "it" | "ita"
+            | "pt" | "por" | "pt-br" | "nl" | "nld" | "dut" | "pl" | "cs" | "sk" | "sl" | "hr"
+            | "hu" | "ro" | "sv" | "da" | "no" | "nb" | "nn" | "fi" | "tr" | "vi" | "id" | "ms"
+            | "ca" | "gl" | "eu" | "lt" | "lv" | "et" | "sq" | "is" | "af" | "tl" | "fil"
+            | "la" | "french" | "german" | "spanish" | "italian" | "portuguese" | "dutch"
+            | "polish" | "czech" | "slovak" | "slovenian" | "croatian" | "hungarian"
+            | "romanian" | "swedish" | "danish" | "norwegian" | "finnish" | "turkish"
+            | "vietnamese" | "indonesian" | "malay" | "catalan" => Language::Latin,
+            "cyrillic" | "ru" | "rus" | "uk" | "ukr" | "be" | "bg" | "bul" | "sr" | "mk" | "kk"
+            | "ky" | "mn" | "tg" | "russian" | "ukrainian" | "belarusian" | "bulgarian"
+            | "serbian" | "macedonian" | "kazakh" => Language::Cyrillic,
+            "ar" | "ara" | "fa" | "per" | "fas" | "ur" | "ug" | "ps" | "arabic" | "persian"
+            | "farsi" | "urdu" => Language::Arabic,
             "el" | "gr" | "ell" | "gre" | "greek" => Language::Greek,
             "th" | "tha" | "thai" => Language::Thai,
-            "hi" | "hin" | "mr" | "ne" | "sa" | "devanagari" | "hindi" | "marathi" | "nepali" | "sanskrit" => {
-                Language::Devanagari
-            }
+            "hi" | "hin" | "mr" | "ne" | "sa" | "devanagari" | "hindi" | "marathi" | "nepali"
+            | "sanskrit" => Language::Devanagari,
             "ta" | "tam" | "tamil" => Language::Tamil,
             "te" | "tel" | "telugu" => Language::Telugu,
             _ => return None,
@@ -173,8 +180,16 @@ fn count_scripts(text: &str) -> Counts {
         match u {
             0x41..=0x5A | 0x61..=0x7A => c.ascii_latin += 1,
             0xC0..=0x24F | 0x1E00..=0x1EFF if u != 0xD7 && u != 0xF7 => c.other_latin += 1,
-            0xAC00..=0xD7AF | 0x1100..=0x11FF | 0x3130..=0x318F | 0xA960..=0xA97F | 0xD7B0..=0xD7FF => c.hangul += 1,
-            0x3041..=0x3096 | 0x30A1..=0x30FA | 0x30FD..=0x30FF | 0x31F0..=0x31FF | 0xFF66..=0xFF9F => c.kana += 1,
+            0xAC00..=0xD7AF
+            | 0x1100..=0x11FF
+            | 0x3130..=0x318F
+            | 0xA960..=0xA97F
+            | 0xD7B0..=0xD7FF => c.hangul += 1,
+            0x3041..=0x3096
+            | 0x30A1..=0x30FA
+            | 0x30FD..=0x30FF
+            | 0x31F0..=0x31FF
+            | 0xFF66..=0xFF9F => c.kana += 1,
             0x4E00..=0x9FFF | 0x3400..=0x4DBF | 0x20000..=0x2A6DF | 0xF900..=0xFAFF => {
                 c.han += 1;
                 if TRADITIONAL_ONLY.contains(ch) {
@@ -184,7 +199,11 @@ fn count_scripts(text: &str) -> Counts {
                 }
             }
             0x0400..=0x052F => c.cyrillic += 1,
-            0x0600..=0x06FF | 0x0750..=0x077F | 0x08A0..=0x08FF | 0xFB50..=0xFDFF | 0xFE70..=0xFEFF => {
+            0x0600..=0x06FF
+            | 0x0750..=0x077F
+            | 0x08A0..=0x08FF
+            | 0xFB50..=0xFDFF
+            | 0xFE70..=0xFEFF => {
                 if ch.is_alphabetic() {
                     c.arabic += 1
                 }
@@ -212,8 +231,16 @@ pub fn detect_script_language(text: &str) -> Option<Language> {
     if c.total() < 3 {
         return None;
     }
-    let chinese = if c.trad > c.simp { Language::ChineseTraditional } else { Language::ChineseSimplified };
-    let latin = if c.other_latin > 0 { Language::Latin } else { Language::English };
+    let chinese = if c.trad > c.simp {
+        Language::ChineseTraditional
+    } else {
+        Language::ChineseSimplified
+    };
+    let latin = if c.other_latin > 0 {
+        Language::Latin
+    } else {
+        Language::English
+    };
     // Han characters belong to Japanese when kana are present, otherwise to Chinese (or to the
     // few Hanja of a Korean text, which the Hangul count outweighs).
     let japanese_score = if c.kana > 0 { c.kana + c.han } else { 0 };
@@ -261,7 +288,10 @@ mod tests {
         assert_eq!(Language::parse("zh_TW"), Some(Language::ChineseTraditional));
         assert_eq!(Language::parse("zh-CN"), Some(Language::ChineseSimplified));
         assert_eq!(Language::parse("Auto-detect"), Some(Language::Auto));
-        assert_eq!(Language::parse("Latin (French, German, Spanish...)"), Some(Language::Latin));
+        assert_eq!(
+            Language::parse("Latin (French, German, Spanish...)"),
+            Some(Language::Latin)
+        );
         assert_eq!(Language::parse("klingon"), None);
     }
 
@@ -269,10 +299,19 @@ mod tests {
     fn detects_scripts() {
         let d = detect_script_language;
         assert_eq!(d("안녕하세요 이것은 테스트입니다"), Some(Language::Korean));
-        assert_eq!(d("これは日本語のテストです。漢字も含みます"), Some(Language::Japanese));
+        assert_eq!(
+            d("これは日本語のテストです。漢字も含みます"),
+            Some(Language::Japanese)
+        );
         assert_eq!(d("今日は天気がいい。カタカナ"), Some(Language::Japanese));
-        assert_eq!(d("这是一个简单的测试，我们来看看"), Some(Language::ChineseSimplified));
-        assert_eq!(d("這是一個測試，我們來看看這個學校"), Some(Language::ChineseTraditional));
+        assert_eq!(
+            d("这是一个简单的测试，我们来看看"),
+            Some(Language::ChineseSimplified)
+        );
+        assert_eq!(
+            d("這是一個測試，我們來看看這個學校"),
+            Some(Language::ChineseTraditional)
+        );
         assert_eq!(d("東京大學"), Some(Language::ChineseTraditional));
         assert_eq!(d("北京大"), Some(Language::ChineseSimplified)); // ambiguous Han stays Simplified
         assert_eq!(d("Привет, мир! Это тест"), Some(Language::Cyrillic));
@@ -295,9 +334,13 @@ mod tests {
 
     #[test]
     fn mixed_picks_dominant() {
-        assert_eq!(detect_script_language("한국어 한국어 한국어 (中文) abc"), Some(Language::Korean));
-        assert_eq!(detect_script_language("Chapter 1 안녕하세요 여러분 반갑습니다"), Some(Language::Korean));
+        assert_eq!(
+            detect_script_language("한국어 한국어 한국어 (中文) abc"),
+            Some(Language::Korean)
+        );
+        assert_eq!(
+            detect_script_language("Chapter 1 안녕하세요 여러분 반갑습니다"),
+            Some(Language::Korean)
+        );
     }
 }
-
-

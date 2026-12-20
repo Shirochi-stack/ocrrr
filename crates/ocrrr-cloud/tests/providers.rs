@@ -10,7 +10,12 @@ const IMG: &[u8] = b"\x89PNGfake";
 const IMG_B64: &str = "iVBOR2Zha2U=";
 
 fn settings(base_url: &str, key: &str) -> CloudSettings {
-    CloudSettings { api_key: key.into(), base_url: base_url.into(), timeout_seconds: 20, ..Default::default() }
+    CloudSettings {
+        api_key: key.into(),
+        base_url: base_url.into(),
+        timeout_seconds: 20,
+        ..Default::default()
+    }
 }
 
 fn endpoints(base: &str) -> Endpoints {
@@ -21,9 +26,15 @@ fn endpoints(base: &str) -> Endpoints {
     }
 }
 
-fn ocr(ep: &Endpoints, model: &str, s: &CloudSettings) -> (Result<ocrrr_cloud::CloudOutput, CloudError>, String) {
+fn ocr(
+    ep: &Endpoints,
+    model: &str,
+    s: &CloudSettings,
+) -> (Result<ocrrr_cloud::CloudOutput, CloudError>, String) {
     let streamed = RefCell::new(String::new());
-    let r = ocr_image_with(ep, model, IMG, "image/png", s, &|t| streamed.borrow_mut().push_str(t));
+    let r = ocr_image_with(ep, model, IMG, "image/png", s, &|t| {
+        streamed.borrow_mut().push_str(t)
+    });
     (r, streamed.into_inner())
 }
 
@@ -31,7 +42,11 @@ fn ocr(ep: &Endpoints, model: &str, s: &CloudSettings) -> (Result<ocrrr_cloud::C
 
 #[test]
 fn openai_payload_snapshot() {
-    let mut s = CloudSettings { temperature: 0.2, max_output_tokens: 1000, ..Default::default() };
+    let mut s = CloudSettings {
+        temperature: 0.2,
+        max_output_tokens: 1000,
+        ..Default::default()
+    };
     s.system_prompt = "SYS".into();
     s.user_prompt = "USER".into();
     let p = openai_payload("gpt-5", "https://api.openai.com/v1", IMG, "image/png", &s);
@@ -55,10 +70,17 @@ fn openai_payload_snapshot() {
 
 #[test]
 fn openai_thinking_params() {
-    let mut s = CloudSettings { send_thinking_parameters: true, streaming: false, ..Default::default() };
+    let mut s = CloudSettings {
+        send_thinking_parameters: true,
+        streaming: false,
+        ..Default::default()
+    };
     // effort none/xhigh -> `reasoning` object
     let p = openai_payload("gpt-5", "", IMG, "image/png", &s);
-    assert_eq!(p["reasoning"], json!({"enabled": true, "exclude": true, "effort": "none"}));
+    assert_eq!(
+        p["reasoning"],
+        json!({"enabled": true, "exclude": true, "effort": "none"})
+    );
     assert!(p.get("reasoning_effort").is_none());
     assert!(p.get("stream").is_none());
     // low/medium/high -> reasoning_effort
@@ -67,22 +89,38 @@ fn openai_thinking_params() {
     assert_eq!(p["reasoning_effort"], json!("high"));
     assert!(p.get("reasoning").is_none());
     // OpenRouter style keeps the reasoning object
-    let p = openai_payload("gpt-5", "https://openrouter.ai/api/v1", IMG, "image/png", &s);
+    let p = openai_payload(
+        "gpt-5",
+        "https://openrouter.ai/api/v1",
+        IMG,
+        "image/png",
+        &s,
+    );
     assert_eq!(p["reasoning"]["effort"], json!("high"));
     let p = openai_payload("openrouter/x", "", IMG, "image/png", &s);
     assert!(p.get("reasoning").is_some());
     // invalid effort normalises to none
     s.openai_thinking_effort = "bogus".into();
-    assert_eq!(openai_payload("m", "", IMG, "image/png", &s)["reasoning"]["effort"], json!("none"));
+    assert_eq!(
+        openai_payload("m", "", IMG, "image/png", &s)["reasoning"]["effort"],
+        json!("none")
+    );
 }
 
 #[test]
 fn openai_extract_variants() {
-    let (t, tr) = extract_openai_text(&json!({"choices":[{"finish_reason":"length","message":{"content":"abc"}}]}));
+    let (t, tr) = extract_openai_text(
+        &json!({"choices":[{"finish_reason":"length","message":{"content":"abc"}}]}),
+    );
     assert_eq!((t.as_str(), tr), ("abc", true));
-    let (t, tr) = extract_openai_text(&json!({"choices":[{"finish_reason":"stop","message":{"content":[{"type":"text","text":"a"},{"text":"b"},{"x":1}]}}]}));
+    let (t, tr) = extract_openai_text(
+        &json!({"choices":[{"finish_reason":"stop","message":{"content":[{"type":"text","text":"a"},{"text":"b"},{"x":1}]}}]}),
+    );
     assert_eq!((t.as_str(), tr), ("a\nb", false));
-    assert_eq!(extract_openai_text(&json!({"choices": []})), (String::new(), false));
+    assert_eq!(
+        extract_openai_text(&json!({"choices": []})),
+        (String::new(), false)
+    );
     assert_eq!(extract_openai_text(&json!({})), (String::new(), false));
 }
 
@@ -133,7 +171,10 @@ fn openai_streaming_with_truncation() {
 #[test]
 fn openai_retries_without_thinking() {
     let mock = Mock::start(vec![
-        json_reply(400, r#"{"error":{"message":"Unknown parameter: reasoning_effort"}}"#),
+        json_reply(
+            400,
+            r#"{"error":{"message":"Unknown parameter: reasoning_effort"}}"#,
+        ),
         json_reply(200, r#"{"choices":[{"message":{"content":"ok"}}]}"#),
     ]);
     let mut s = settings(&mock.base, "k");
@@ -152,8 +193,14 @@ fn openai_retries_without_thinking() {
 #[test]
 fn openai_retries_with_max_completion_tokens() {
     let mock = Mock::start(vec![
-        json_reply(400, r#"{"error":{"message":"Unsupported parameter: 'max_tokens'. Use 'max_completion_tokens' instead."}}"#),
-        json_reply(400, r#"{"error":{"message":"Unsupported value: 'temperature' does not support 0"}}"#),
+        json_reply(
+            400,
+            r#"{"error":{"message":"Unsupported parameter: 'max_tokens'. Use 'max_completion_tokens' instead."}}"#,
+        ),
+        json_reply(
+            400,
+            r#"{"error":{"message":"Unsupported value: 'temperature' does not support 0"}}"#,
+        ),
     ]);
     let mut s = settings(&mock.base, "k");
     s.streaming = false;
@@ -164,19 +211,30 @@ fn openai_retries_with_max_completion_tokens() {
     assert_eq!(second["max_completion_tokens"], 8192);
     assert!(second.get("max_tokens").is_none());
     // the second 400 is reported cleanly (no third attempt)
-    assert_eq!(r.unwrap_err().to_string(), "OpenAI-compatible API error 400: Unsupported value: 'temperature' does not support 0");
+    assert_eq!(
+        r.unwrap_err().to_string(),
+        "OpenAI-compatible API error 400: Unsupported value: 'temperature' does not support 0"
+    );
 }
 
 #[test]
 fn openai_error_message_is_clean() {
-    let mock = Mock::start(vec![json_reply(401, r#"{"error":{"message":"Incorrect API key\nprovided","type":"invalid_request_error"}}"#)]);
+    let mock = Mock::start(vec![json_reply(
+        401,
+        r#"{"error":{"message":"Incorrect API key\nprovided","type":"invalid_request_error"}}"#,
+    )]);
     let mut s = settings(&mock.base, "bad");
     s.streaming = false;
     let (r, _) = ocr(&Endpoints::default(), "gpt-5", &s);
     match r.unwrap_err() {
-        CloudError::Http { status, message, .. } => {
+        CloudError::Http {
+            status, message, ..
+        } => {
             assert_eq!(status, 401);
-            assert_eq!(message, "OpenAI-compatible API error 401: Incorrect API key provided");
+            assert_eq!(
+                message,
+                "OpenAI-compatible API error 401: Incorrect API key provided"
+            );
         }
         e => panic!("unexpected {e:?}"),
     }
@@ -185,7 +243,10 @@ fn openai_error_message_is_clean() {
 
 #[test]
 fn local_prefix_stripped_and_no_key_needed() {
-    let mock = Mock::start(vec![json_reply(200, r#"{"choices":[{"message":{"content":"local"}}]}"#)]);
+    let mock = Mock::start(vec![json_reply(
+        200,
+        r#"{"choices":[{"message":{"content":"local"}}]}"#,
+    )]);
     let mut s = settings(&mock.base, "");
     s.streaming = false;
     let (r, _) = ocr(&Endpoints::default(), "lmstudio/qwen2-vl-7b", &s);
@@ -199,7 +260,11 @@ fn local_prefix_stripped_and_no_key_needed() {
 
 #[test]
 fn gemini_payload_snapshot() {
-    let mut s = CloudSettings { temperature: 0.0, max_output_tokens: 500, ..Default::default() };
+    let mut s = CloudSettings {
+        temperature: 0.0,
+        max_output_tokens: 500,
+        ..Default::default()
+    };
     s.system_prompt = "SYS".into();
     s.user_prompt = "USER".into();
     assert_eq!(
@@ -214,14 +279,20 @@ fn gemini_payload_snapshot() {
     );
     s.gemini_thinking_level = "HIGH".into();
     let p = gemini_payload(IMG, "image/png", &s, true);
-    assert_eq!(p["generationConfig"]["thinkingConfig"], json!({"thinkingLevel": "high"}));
+    assert_eq!(
+        p["generationConfig"]["thinkingConfig"],
+        json!({"thinkingLevel": "high"})
+    );
 }
 
 #[test]
 fn gemini_extract_and_truncation() {
     let v = json!({"candidates":[{"finishReason":"MAX_TOKENS","content":{"parts":[{"text":"a"},{"text":"b"},{"thought":true}]}}]});
     assert_eq!(extract_gemini_text(&v), ("a\nb".to_string(), true));
-    assert_eq!(extract_gemini_text(&json!({"candidates":[{"finishReason":"STOP"}]})), (String::new(), false));
+    assert_eq!(
+        extract_gemini_text(&json!({"candidates":[{"finishReason":"STOP"}]})),
+        (String::new(), false)
+    );
 }
 
 #[test]
@@ -237,9 +308,14 @@ fn gemini_streaming_roundtrip() {
     assert!(out.truncated);
     assert_eq!(streamed, "Line one\nLine two");
     let reqs = mock.finish();
-    assert_eq!(reqs[0].path, "/v1beta/models/gemini-2.5-flash:streamGenerateContent?alt=sse");
+    assert_eq!(
+        reqs[0].path,
+        "/v1beta/models/gemini-2.5-flash:streamGenerateContent?alt=sse"
+    );
     assert_eq!(reqs[0].header("x-goog-api-key"), Some("gkey"));
-    assert!(reqs[0].json()["generationConfig"].get("thinkingConfig").is_none());
+    assert!(reqs[0].json()["generationConfig"]
+        .get("thinkingConfig")
+        .is_none());
 }
 
 #[test]
@@ -247,7 +323,10 @@ fn gemini_stream_rejected_then_thinking_rejected() {
     let ok = r#"{"candidates":[{"content":{"parts":[{"text":"fine"}]},"finishReason":"STOP"}]}"#;
     let mock = Mock::start(vec![
         json_reply(400, r#"{"error":{"message":"stream no"}}"#),
-        json_reply(400, r#"{"error":{"message":"thinkingLevel not supported"}}"#),
+        json_reply(
+            400,
+            r#"{"error":{"message":"thinkingLevel not supported"}}"#,
+        ),
         json_reply(200, ok),
     ]);
     let mut s = settings("", "gkey");
@@ -260,42 +339,69 @@ fn gemini_stream_rejected_then_thinking_rejected() {
     let reqs = mock.finish();
     assert_eq!(reqs.len(), 3);
     assert!(reqs[0].path.ends_with(":streamGenerateContent?alt=sse"));
-    assert_eq!(reqs[0].json()["generationConfig"]["thinkingConfig"]["thinkingLevel"], "low");
+    assert_eq!(
+        reqs[0].json()["generationConfig"]["thinkingConfig"]["thinkingLevel"],
+        "low"
+    );
     assert!(reqs[1].path.ends_with(":generateContent"));
-    assert!(reqs[1].json()["generationConfig"].get("thinkingConfig").is_some());
+    assert!(reqs[1].json()["generationConfig"]
+        .get("thinkingConfig")
+        .is_some());
     assert!(reqs[2].path.ends_with(":generateContent"));
-    assert!(reqs[2].json()["generationConfig"].get("thinkingConfig").is_none());
+    assert!(reqs[2].json()["generationConfig"]
+        .get("thinkingConfig")
+        .is_none());
 }
 
 #[test]
 fn gemini_error_after_fallbacks() {
     let mock = Mock::start(vec![
-        json_reply(403, r#"{"error":{"code":403,"message":"API key not valid.","status":"PERMISSION_DENIED"}}"#),
-        json_reply(403, r#"{"error":{"code":403,"message":"API key not valid.","status":"PERMISSION_DENIED"}}"#),
+        json_reply(
+            403,
+            r#"{"error":{"code":403,"message":"API key not valid.","status":"PERMISSION_DENIED"}}"#,
+        ),
+        json_reply(
+            403,
+            r#"{"error":{"code":403,"message":"API key not valid.","status":"PERMISSION_DENIED"}}"#,
+        ),
     ]);
     let s = settings("", "bad");
     let (r, _) = ocr(&endpoints(&mock.base), "gemini-2.5-pro", &s);
-    assert_eq!(r.unwrap_err().to_string(), "Gemini API error 403: API key not valid.");
+    assert_eq!(
+        r.unwrap_err().to_string(),
+        "Gemini API error 403: API key not valid."
+    );
     mock.finish();
 }
 
 #[test]
 fn gemini_non_streaming() {
-    let mock = Mock::start(vec![json_reply(200, r#"{"candidates":[{"content":{"parts":[{"text":"No"}]}}]}"#)]);
+    let mock = Mock::start(vec![json_reply(
+        200,
+        r#"{"candidates":[{"content":{"parts":[{"text":"No"}]}}]}"#,
+    )]);
     let mut s = settings("", "k");
     s.streaming = false;
     let (r, _) = ocr(&endpoints(&mock.base), "gemini-2.0-flash", &s);
     // a bare "No" means "no text" in the Python.
     assert!(r.unwrap().blocks.is_empty());
     let reqs = mock.finish();
-    assert_eq!(reqs[0].path, "/v1beta/models/gemini-2.0-flash:generateContent");
+    assert_eq!(
+        reqs[0].path,
+        "/v1beta/models/gemini-2.0-flash:generateContent"
+    );
 }
 
 // ---- Anthropic ------------------------------------------------------------------------------
 
 #[test]
 fn anthropic_payload_snapshot() {
-    let mut s = CloudSettings { temperature: 0.0, max_output_tokens: 4096, streaming: false, ..Default::default() };
+    let mut s = CloudSettings {
+        temperature: 0.0,
+        max_output_tokens: 4096,
+        streaming: false,
+        ..Default::default()
+    };
     s.system_prompt = "SYS".into();
     s.user_prompt = "USER".into();
     assert_eq!(
@@ -347,7 +453,9 @@ fn anthropic_non_streaming_and_errors() {
     )]);
     let mut s = settings("", "ak");
     s.streaming = false;
-    let out = ocr(&endpoints(&mock.base), "claude-opus-4-7", &s).0.unwrap();
+    let out = ocr(&endpoints(&mock.base), "claude-opus-4-7", &s)
+        .0
+        .unwrap();
     assert_eq!(out.blocks, vec!["<p>one<br>\ntwo</p>"]);
     assert!(out.truncated);
     mock.finish();
@@ -356,7 +464,9 @@ fn anthropic_non_streaming_and_errors() {
         429,
         r#"{"type":"error","error":{"type":"rate_limit_error","message":"slow down"}}"#,
     )]);
-    let e = ocr(&endpoints(&mock.base), "claude-opus-4-7", &s).0.unwrap_err();
+    let e = ocr(&endpoints(&mock.base), "claude-opus-4-7", &s)
+        .0
+        .unwrap_err();
     assert_eq!(e.to_string(), "Anthropic API error 429: slow down");
     mock.finish();
 }
@@ -364,12 +474,17 @@ fn anthropic_non_streaming_and_errors() {
 #[test]
 fn anthropic_retries_without_temperature() {
     let mock = Mock::start(vec![
-        json_reply(400, r#"{"error":{"message":"`temperature` is deprecated for this model"}}"#),
+        json_reply(
+            400,
+            r#"{"error":{"message":"`temperature` is deprecated for this model"}}"#,
+        ),
         json_reply(200, r#"{"content":[{"type":"text","text":"ok"}]}"#),
     ]);
     let mut s = settings("", "ak");
     s.streaming = false;
-    let out = ocr(&endpoints(&mock.base), "claude-opus-4-7", &s).0.unwrap();
+    let out = ocr(&endpoints(&mock.base), "claude-opus-4-7", &s)
+        .0
+        .unwrap();
     assert_eq!(out.blocks, vec!["<p>ok</p>"]);
     let reqs = mock.finish();
     assert!(reqs[0].json().get("temperature").is_some());
@@ -393,8 +508,16 @@ fn vision_api_key_roundtrip() {
         r#"{"responses":[{"fullTextAnnotation":{"text":"First <line>\nsecond\n\nThird & co"}}]}"#,
     )]);
     let s = settings("", "vkey&x");
-    let out = ocr(&endpoints(&mock.base), "google-cloud-vision", &s).0.unwrap();
-    assert_eq!(out.blocks, vec!["<p>First &lt;line&gt;<br>\nsecond</p>", "<p>Third &amp; co</p>"]);
+    let out = ocr(&endpoints(&mock.base), "google-cloud-vision", &s)
+        .0
+        .unwrap();
+    assert_eq!(
+        out.blocks,
+        vec![
+            "<p>First &lt;line&gt;<br>\nsecond</p>",
+            "<p>Third &amp; co</p>"
+        ]
+    );
     assert!(!out.truncated);
     let reqs = mock.finish();
     assert_eq!(reqs[0].path, "/v1/images:annotate?key=vkey%26x");
@@ -403,35 +526,64 @@ fn vision_api_key_roundtrip() {
 
 #[test]
 fn vision_errors() {
-    let mock = Mock::start(vec![json_reply(200, r#"{"responses":[{"error":{"code":3,"message":"Bad image data."}}]}"#)]);
-    let e = ocr(&endpoints(&mock.base), "google-cloud-vision", &settings("", "k")).0.unwrap_err();
+    let mock = Mock::start(vec![json_reply(
+        200,
+        r#"{"responses":[{"error":{"code":3,"message":"Bad image data."}}]}"#,
+    )]);
+    let e = ocr(
+        &endpoints(&mock.base),
+        "google-cloud-vision",
+        &settings("", "k"),
+    )
+    .0
+    .unwrap_err();
     assert_eq!(e.to_string(), "Vision API error: [3] Bad image data.");
     mock.finish();
 
-    let mock = Mock::start(vec![json_reply(403, r#"{"error":{"code":403,"message":"The caller does not have permission","status":"PERMISSION_DENIED"}}"#)]);
-    let e = ocr(&endpoints(&mock.base), "google-cloud-vision", &settings("", "k")).0.unwrap_err();
-    assert_eq!(e.to_string(), "Google Cloud Vision API error 403: The caller does not have permission");
+    let mock = Mock::start(vec![json_reply(
+        403,
+        r#"{"error":{"code":403,"message":"The caller does not have permission","status":"PERMISSION_DENIED"}}"#,
+    )]);
+    let e = ocr(
+        &endpoints(&mock.base),
+        "google-cloud-vision",
+        &settings("", "k"),
+    )
+    .0
+    .unwrap_err();
+    assert_eq!(
+        e.to_string(),
+        "Google Cloud Vision API error 403: The caller does not have permission"
+    );
     mock.finish();
 
     // empty annotation -> no blocks
-    assert!(parse_vision_response(&json!({"responses": [{}]})).unwrap().is_empty());
+    assert!(parse_vision_response(&json!({"responses": [{}]}))
+        .unwrap()
+        .is_empty());
 }
 
 #[test]
 fn vision_service_account_flow() {
+    use base64::engine::general_purpose::URL_SAFE_NO_PAD;
+    use base64::Engine;
     use rsa::pkcs1v15::{Signature, VerifyingKey};
     use rsa::pkcs8::{EncodePrivateKey, LineEnding};
     use rsa::signature::Verifier;
     use rsa::RsaPrivateKey;
-    use base64::Engine;
-    use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 
     let key = RsaPrivateKey::new(&mut rand::thread_rng(), 2048).unwrap();
     let pem = key.to_pkcs8_pem(LineEnding::LF).unwrap().to_string();
 
     let mock = Mock::start(vec![
-        json_reply(200, r#"{"access_token":"ya29.token","expires_in":3599,"token_type":"Bearer"}"#),
-        json_reply(200, r#"{"responses":[{"fullTextAnnotation":{"text":"hi"}}]}"#),
+        json_reply(
+            200,
+            r#"{"access_token":"ya29.token","expires_in":3599,"token_type":"Bearer"}"#,
+        ),
+        json_reply(
+            200,
+            r#"{"responses":[{"fullTextAnnotation":{"text":"hi"}}]}"#,
+        ),
     ]);
     let sa = json!({
         "type": "service_account",
@@ -446,26 +598,37 @@ fn vision_service_account_flow() {
 
     let mut s = settings("", "");
     s.credentials_path = path.to_string_lossy().to_string();
-    let out = ocr(&endpoints(&mock.base), "google-cloud-vision", &s).0.unwrap();
+    let out = ocr(&endpoints(&mock.base), "google-cloud-vision", &s)
+        .0
+        .unwrap();
     assert_eq!(out.blocks, vec!["<p>hi</p>"]);
     let reqs = mock.finish();
     let _ = std::fs::remove_dir_all(&dir);
 
     // token exchange request
     assert_eq!(reqs[0].path, "/token");
-    assert!(reqs[0].body.contains("grant_type=urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Ajwt-bearer"));
+    assert!(reqs[0]
+        .body
+        .contains("grant_type=urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Ajwt-bearer"));
     let assertion = reqs[0].body.split("assertion=").nth(1).unwrap();
     let parts: Vec<&str> = assertion.split('.').collect();
     assert_eq!(parts.len(), 3);
-    let header: serde_json::Value = serde_json::from_slice(&URL_SAFE_NO_PAD.decode(parts[0]).unwrap()).unwrap();
+    let header: serde_json::Value =
+        serde_json::from_slice(&URL_SAFE_NO_PAD.decode(parts[0]).unwrap()).unwrap();
     assert_eq!(header, json!({"alg": "RS256", "typ": "JWT"}));
-    let claims: serde_json::Value = serde_json::from_slice(&URL_SAFE_NO_PAD.decode(parts[1]).unwrap()).unwrap();
+    let claims: serde_json::Value =
+        serde_json::from_slice(&URL_SAFE_NO_PAD.decode(parts[1]).unwrap()).unwrap();
     assert_eq!(claims["iss"], "ocr@proj.iam.gserviceaccount.com");
     assert_eq!(claims["scope"], VISION_SCOPE);
-    assert_eq!(claims["exp"].as_u64().unwrap() - claims["iat"].as_u64().unwrap(), 3600);
+    assert_eq!(
+        claims["exp"].as_u64().unwrap() - claims["iat"].as_u64().unwrap(),
+        3600
+    );
     let sig = Signature::try_from(URL_SAFE_NO_PAD.decode(parts[2]).unwrap().as_slice()).unwrap();
     let verifier = VerifyingKey::<sha2::Sha256>::new(key.to_public_key());
-    verifier.verify(format!("{}.{}", parts[0], parts[1]).as_bytes(), &sig).expect("JWT signature verifies");
+    verifier
+        .verify(format!("{}.{}", parts[0], parts[1]).as_bytes(), &sig)
+        .expect("JWT signature verifies");
 
     // annotate request uses the bearer token and no api key
     assert_eq!(reqs[1].path, "/v1/images:annotate");

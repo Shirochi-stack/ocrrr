@@ -31,7 +31,13 @@ impl Catalog {
         let mut c = Catalog {
             languages: Language::ALL
                 .iter()
-                .map(|&l| (l, safe(|| l.label().to_string()).unwrap_or_else(|| fallback_language_label(l))))
+                .map(|&l| {
+                    (
+                        l,
+                        safe(|| l.label().to_string())
+                            .unwrap_or_else(|| fallback_language_label(l)),
+                    )
+                })
                 .collect(),
             ..Default::default()
         };
@@ -41,7 +47,12 @@ impl Catalog {
         }
         c.detectors = safe(|| ocrrr_models::detector_specs().to_vec()).unwrap_or_default();
         let mut cloud = vec![GOOGLE_CLOUD_VISION_MODEL.to_string()];
-        match safe(|| ocrrr_cloud::cloud_models().iter().map(|s| s.to_string()).collect::<Vec<_>>()) {
+        match safe(|| {
+            ocrrr_cloud::cloud_models()
+                .iter()
+                .map(|s| s.to_string())
+                .collect::<Vec<_>>()
+        }) {
             Some(v) => cloud.extend(v),
             None => c.warnings.push("cloud model list unavailable".into()),
         }
@@ -55,8 +66,15 @@ impl Catalog {
     /// Re-read which models are installed (cheap: looks at `ready.json` files).
     pub fn refresh_installed(&mut self) {
         self.installed.clear();
-        let Some(root) = self.models_root.clone() else { return };
-        let keys: Vec<String> = self.locals.iter().map(|m| m.key.clone()).chain(self.detectors.iter().map(|d| d.key.clone())).collect();
+        let Some(root) = self.models_root.clone() else {
+            return;
+        };
+        let keys: Vec<String> = self
+            .locals
+            .iter()
+            .map(|m| m.key.clone())
+            .chain(self.detectors.iter().map(|d| d.key.clone()))
+            .collect();
         let store = ModelStore::new(root);
         for key in keys {
             match safe(|| store.is_installed(&key)) {
@@ -78,11 +96,18 @@ impl Catalog {
     }
 
     pub fn default_detector(&self) -> Option<&DetectorSpec> {
-        self.detectors.iter().find(|d| d.key == ocrrr_models::DEFAULT_DETECTOR).or_else(|| self.detectors.first())
+        self.detectors
+            .iter()
+            .find(|d| d.key == ocrrr_models::DEFAULT_DETECTOR)
+            .or_else(|| self.detectors.first())
     }
 
     pub fn language_label(&self, l: Language) -> String {
-        self.languages.iter().find(|(x, _)| *x == l).map(|(_, s)| s.clone()).unwrap_or_else(|| fallback_language_label(l))
+        self.languages
+            .iter()
+            .find(|(x, _)| *x == l)
+            .map(|(_, s)| s.clone())
+            .unwrap_or_else(|| fallback_language_label(l))
     }
 
     /// Label of a model choice as the dropdown shows it.
@@ -101,7 +126,11 @@ impl Catalog {
 
     /// Dropdown label of a local model with its installed marker.
     pub fn local_label(&self, m: &ModelSpec) -> String {
-        let mark = if self.is_installed(&m.key) { "\u{2714} " } else { "" };
+        let mark = if self.is_installed(&m.key) {
+            "\u{2714} "
+        } else {
+            ""
+        };
         format!("{mark}{}", m.label)
     }
 
@@ -109,7 +138,11 @@ impl Catalog {
     /// the user's custom ids.
     pub fn all_choices(&self, custom_models: &[String]) -> Vec<ModelChoice> {
         let mut v = vec![ModelChoice::Auto];
-        v.extend(self.locals.iter().map(|m| ModelChoice::Local(m.key.clone())));
+        v.extend(
+            self.locals
+                .iter()
+                .map(|m| ModelChoice::Local(m.key.clone())),
+        );
         let mut cloud: Vec<String> = self.cloud.clone();
         cloud.extend(custom_models.iter().filter(|m| !is_hf_id(m)).cloned());
         dedup_keep_order(&mut cloud);
@@ -122,7 +155,12 @@ impl Catalog {
 
     /// Size of the downloads `choice` + `language` + `use_detector` still need (bytes), with a
     /// short text for what that is. None when nothing is missing or nothing is known.
-    pub fn download_hint(&self, choice: &ModelChoice, language: Language, use_detector: bool) -> Option<String> {
+    pub fn download_hint(
+        &self,
+        choice: &ModelChoice,
+        language: Language,
+        use_detector: bool,
+    ) -> Option<String> {
         let mut parts: Vec<(String, u64)> = Vec::new();
         match choice {
             ModelChoice::Local(k) => {
@@ -155,7 +193,11 @@ impl Catalog {
         }
         let total: u64 = parts.iter().map(|p| p.1).sum();
         let names: Vec<&str> = parts.iter().map(|p| p.0.as_str()).collect();
-        Some(format!("will download {} on first use ({})", crate::util::size_hint_mb(total), names.join(" + ")))
+        Some(format!(
+            "will download {} on first use ({})",
+            crate::util::size_hint_mb(total),
+            names.join(" + ")
+        ))
     }
 }
 
@@ -223,7 +265,13 @@ mod tests {
 
     #[test]
     fn dedup_order() {
-        let mut v = vec!["a".to_string(), "b".into(), "a".into(), "c".into(), "b".into()];
+        let mut v = vec![
+            "a".to_string(),
+            "b".into(),
+            "a".into(),
+            "c".into(),
+            "b".into(),
+        ];
         dedup_keep_order(&mut v);
         assert_eq!(v, vec!["a", "b", "c"]);
     }
@@ -237,7 +285,10 @@ mod tests {
 
     #[test]
     fn choices_and_labels() {
-        let mut c = Catalog { cloud: vec!["google-cloud-vision".into(), "gpt-5".into()], ..Default::default() };
+        let mut c = Catalog {
+            cloud: vec!["google-cloud-vision".into(), "gpt-5".into()],
+            ..Default::default()
+        };
         c.locals = vec![ModelSpec {
             key: "ppocrv5-korean".into(),
             label: "PP-OCRv5 Korean (13 MB)".into(),
@@ -250,19 +301,41 @@ mod tests {
             input_height: 48,
         }];
         c.installed.insert("ppocrv5-korean".into());
-        let custom = vec!["my-model".to_string(), "hf:o/n".to_string(), "gpt-5".to_string()];
+        let custom = vec![
+            "my-model".to_string(),
+            "hf:o/n".to_string(),
+            "gpt-5".to_string(),
+        ];
         let all = c.all_choices(&custom);
         assert_eq!(all[0], ModelChoice::Auto);
         assert_eq!(all[1], ModelChoice::Local("ppocrv5-korean".into()));
         assert!(all.contains(&ModelChoice::Cloud("my-model".into())));
-        assert_eq!(all.iter().filter(|m| **m == ModelChoice::Cloud("gpt-5".into())).count(), 1);
+        assert_eq!(
+            all.iter()
+                .filter(|m| **m == ModelChoice::Cloud("gpt-5".into()))
+                .count(),
+            1
+        );
         assert_eq!(all.last().unwrap(), &ModelChoice::Custom("o/n".into()));
-        assert!(c.choice_label(&ModelChoice::Local("ppocrv5-korean".into())).starts_with('\u{2714}'));
+        assert!(c
+            .choice_label(&ModelChoice::Local("ppocrv5-korean".into()))
+            .starts_with('\u{2714}'));
         assert_eq!(c.choice_label(&ModelChoice::Auto), AUTO_LABEL);
-        assert_eq!(c.choice_label(&ModelChoice::Custom(String::new())), CUSTOM_LABEL);
+        assert_eq!(
+            c.choice_label(&ModelChoice::Custom(String::new())),
+            CUSTOM_LABEL
+        );
         // installed local model needs no download
-        assert!(c.download_hint(&ModelChoice::Local("ppocrv5-korean".into()), Language::Auto, false).is_none());
-        assert!(c.download_hint(&ModelChoice::Cloud("gpt-5".into()), Language::Auto, true).is_none());
+        assert!(c
+            .download_hint(
+                &ModelChoice::Local("ppocrv5-korean".into()),
+                Language::Auto,
+                false
+            )
+            .is_none());
+        assert!(c
+            .download_hint(&ModelChoice::Cloud("gpt-5".into()), Language::Auto, true)
+            .is_none());
     }
 
     #[test]
@@ -281,7 +354,9 @@ mod tests {
             }],
             ..Default::default()
         };
-        let h = c.download_hint(&ModelChoice::Local("k".into()), Language::Auto, false).unwrap();
+        let h = c
+            .download_hint(&ModelChoice::Local("k".into()), Language::Auto, false)
+            .unwrap();
         assert!(h.contains("~8 MB"), "{h}");
         assert!(h.contains("first use"));
     }

@@ -20,7 +20,9 @@ pub fn candidate_fonts() -> Vec<PathBuf> {
         }
     };
     if cfg!(target_os = "windows") {
-        let win = std::env::var("windir").or_else(|_| std::env::var("SystemRoot")).unwrap_or_else(|_| "C:\\Windows".into());
+        let win = std::env::var("windir")
+            .or_else(|_| std::env::var("SystemRoot"))
+            .unwrap_or_else(|_| "C:\\Windows".into());
         let dir = format!("{win}\\Fonts");
         add(
             &dir,
@@ -85,7 +87,14 @@ pub fn candidate_fonts() -> Vec<PathBuf> {
             "/usr/share/fonts/OTF",
             "/usr/share/fonts/TTF",
         ] {
-            add(dir, &["NotoSansCJK-Regular.ttc", "NotoSansCJKkr-Regular.otf", "NotoSansCJKsc-Regular.otf"]);
+            add(
+                dir,
+                &[
+                    "NotoSansCJK-Regular.ttc",
+                    "NotoSansCJKkr-Regular.otf",
+                    "NotoSansCJKsc-Regular.otf",
+                ],
+            );
         }
         add(
             "/usr/share/fonts/truetype/droid",
@@ -95,7 +104,11 @@ pub fn candidate_fonts() -> Vec<PathBuf> {
             "/usr/share/fonts/truetype/wqy",
             &["wqy-microhei.ttc", "wqy-zenhei.ttc"],
         );
-        for dir in ["/usr/share/fonts/truetype/noto", "/usr/share/fonts/noto", "/usr/share/fonts/TTF"] {
+        for dir in [
+            "/usr/share/fonts/truetype/noto",
+            "/usr/share/fonts/noto",
+            "/usr/share/fonts/TTF",
+        ] {
             add(
                 dir,
                 &[
@@ -118,12 +131,19 @@ pub fn load_system_fonts() -> Vec<(String, Vec<u8>)> {
         if out.len() >= MAX_FALLBACKS {
             break;
         }
-        let Ok(meta) = std::fs::metadata(&path) else { continue };
+        let Ok(meta) = std::fs::metadata(&path) else {
+            continue;
+        };
         if !meta.is_file() || meta.len() > MAX_FONT_BYTES {
             continue;
         }
         if let Ok(bytes) = std::fs::read(&path) {
-            let name = format!("system-{}", path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default());
+            let name = format!(
+                "system-{}",
+                path.file_stem()
+                    .map(|s| s.to_string_lossy().into_owned())
+                    .unwrap_or_default()
+            );
             out.push((name, bytes));
         }
     }
@@ -133,7 +153,8 @@ pub fn load_system_fonts() -> Vec<(String, Vec<u8>)> {
 /// Append `fonts` as the last fallbacks of the proportional and monospace families.
 pub fn add_fallbacks(defs: &mut FontDefinitions, fonts: Vec<(String, Vec<u8>)>) {
     for (name, bytes) in fonts {
-        defs.font_data.insert(name.clone(), Arc::new(FontData::from_owned(bytes)));
+        defs.font_data
+            .insert(name.clone(), Arc::new(FontData::from_owned(bytes)));
         for family in [FontFamily::Proportional, FontFamily::Monospace] {
             defs.families.entry(family).or_default().push(name.clone());
         }
@@ -173,6 +194,9 @@ mod tests {
         assert_eq!(fam.len(), before + 1);
         assert_eq!(fam.last().unwrap(), "fake");
         assert!(defs.font_data.contains_key("fake"));
-        assert_eq!(defs.families[&FontFamily::Monospace].last().unwrap(), "fake");
+        assert_eq!(
+            defs.families[&FontFamily::Monospace].last().unwrap(),
+            "fake"
+        );
     }
 }

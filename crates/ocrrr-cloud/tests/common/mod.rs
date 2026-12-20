@@ -18,10 +18,14 @@ pub struct Req {
 
 impl Req {
     pub fn header(&self, name: &str) -> Option<&str> {
-        self.headers.iter().find(|(k, _)| k == &name.to_lowercase()).map(|(_, v)| v.as_str())
+        self.headers
+            .iter()
+            .find(|(k, _)| k == &name.to_lowercase())
+            .map(|(_, v)| v.as_str())
     }
     pub fn json(&self) -> Value {
-        serde_json::from_str(&self.body).unwrap_or_else(|e| panic!("body is not JSON ({e}): {}", self.body))
+        serde_json::from_str(&self.body)
+            .unwrap_or_else(|e| panic!("body is not JSON ({e}): {}", self.body))
     }
 }
 
@@ -33,7 +37,11 @@ pub struct Reply {
 }
 
 pub fn json_reply(status: u16, body: &str) -> Reply {
-    Reply { status, content_type: "application/json", body: body.to_string() }
+    Reply {
+        status,
+        content_type: "application/json",
+        body: body.to_string(),
+    }
 }
 
 pub fn sse_reply(events: &[&str]) -> Reply {
@@ -41,7 +49,11 @@ pub fn sse_reply(events: &[&str]) -> Reply {
     for e in events {
         body.push_str(&format!("data: {e}\n\n"));
     }
-    Reply { status: 200, content_type: "text/event-stream", body }
+    Reply {
+        status: 200,
+        content_type: "text/event-stream",
+        body,
+    }
 }
 
 pub struct Mock {
@@ -59,7 +71,9 @@ impl Mock {
         let reqs2 = reqs.clone();
         let handle = std::thread::spawn(move || {
             for reply in replies {
-                let Ok((mut stream, _)) = listener.accept() else { return };
+                let Ok((mut stream, _)) = listener.accept() else {
+                    return;
+                };
                 let req = read_request(&mut stream);
                 reqs2.lock().unwrap().push(req);
                 let reason = match reply.status {
@@ -82,7 +96,11 @@ impl Mock {
                 let _ = stream.flush();
             }
         });
-        Mock { base, reqs, handle: Some(handle) }
+        Mock {
+            base,
+            reqs,
+            handle: Some(handle),
+        }
     }
 
     /// Wait for all scripted replies to be served and return the captured requests.
@@ -116,8 +134,14 @@ fn read_request(stream: &mut TcpStream) -> Req {
         .filter_map(|l| l.split_once(':'))
         .map(|(k, v)| (k.trim().to_lowercase(), v.trim().to_string()))
         .collect();
-    let chunked = headers.iter().any(|(k, v)| k == "transfer-encoding" && v.contains("chunked"));
-    let len: usize = headers.iter().find(|(k, _)| k == "content-length").and_then(|(_, v)| v.parse().ok()).unwrap_or(0);
+    let chunked = headers
+        .iter()
+        .any(|(k, v)| k == "transfer-encoding" && v.contains("chunked"));
+    let len: usize = headers
+        .iter()
+        .find(|(k, _)| k == "content-length")
+        .and_then(|(_, v)| v.parse().ok())
+        .unwrap_or(0);
     let mut body = buf[header_end..].to_vec();
     if chunked {
         // Decode chunked transfer encoding.
@@ -129,7 +153,8 @@ fn read_request(stream: &mut TcpStream) -> Req {
                 raw.extend_from_slice(&tmp[..n]);
             }
             let pos = raw.windows(2).position(|w| w == b"\r\n").unwrap();
-            let size = usize::from_str_radix(String::from_utf8_lossy(&raw[..pos]).trim(), 16).unwrap();
+            let size =
+                usize::from_str_radix(String::from_utf8_lossy(&raw[..pos]).trim(), 16).unwrap();
             raw.drain(..pos + 2);
             if size == 0 {
                 break;
@@ -149,5 +174,10 @@ fn read_request(stream: &mut TcpStream) -> Req {
             body.extend_from_slice(&tmp[..n]);
         }
     }
-    Req { method, path, headers, body: String::from_utf8_lossy(&body).to_string() }
+    Req {
+        method,
+        path,
+        headers,
+        body: String::from_utf8_lossy(&body).to_string(),
+    }
 }

@@ -60,7 +60,11 @@ pub enum Msg {
     Event(Event),
     JobDone(JobKind, Result<JobOutcome, String>),
     /// Install/remove finished: key and a message (Ok) or an error text.
-    ModelTask { key: String, removed: bool, result: Result<String, String> },
+    ModelTask {
+        key: String,
+        removed: bool,
+        result: Result<String, String>,
+    },
 }
 
 /// Run a job on its own thread.
@@ -76,9 +80,15 @@ pub fn spawn_job(job: Job, kind: JobKind, cancel: Arc<AtomicBool>, tx: Sender<Ms
             };
             let outcome = safe_result(|| -> Result<JobOutcome, String> {
                 match kind {
-                    JobKind::Run => ocrrr_core::run_job(&job, &cancel, &on_event).map(JobOutcome::Summary).map_err(|e| format!("{e:#}")),
-                    JobKind::ChunksOnly => ocrrr_core::chunk_only(&job, &on_event).map(JobOutcome::Chunks).map_err(|e| format!("{e:#}")),
-                    JobKind::DryRun => ocrrr_core::dry_run(&job).map(JobOutcome::Plan).map_err(|e| format!("{e:#}")),
+                    JobKind::Run => ocrrr_core::run_job(&job, &cancel, &on_event)
+                        .map(JobOutcome::Summary)
+                        .map_err(|e| format!("{e:#}")),
+                    JobKind::ChunksOnly => ocrrr_core::chunk_only(&job, &on_event)
+                        .map(JobOutcome::Chunks)
+                        .map_err(|e| format!("{e:#}")),
+                    JobKind::DryRun => ocrrr_core::dry_run(&job)
+                        .map(JobOutcome::Plan)
+                        .map_err(|e| format!("{e:#}")),
                 }
             })
             .and_then(|r| r);
@@ -98,7 +108,11 @@ pub fn spawn_model_task(target: InstallTarget, root: PathBuf, tx: Sender<Msg>, c
             let progress_tx = tx.clone();
             let progress_ctx = ctx.clone();
             let progress = move |p: ocrrr_models::DownloadProgress| {
-                let _ = progress_tx.send(Msg::Event(Event::Download { file: p.file, done: p.done, total: p.total }));
+                let _ = progress_tx.send(Msg::Event(Event::Download {
+                    file: p.file,
+                    done: p.done,
+                    total: p.total,
+                }));
                 progress_ctx.request_repaint();
             };
             let result = safe_result(|| -> Result<String, String> {
@@ -106,17 +120,26 @@ pub fn spawn_model_task(target: InstallTarget, root: PathBuf, tx: Sender<Msg>, c
                 match &target {
                     InstallTarget::Recognizer(spec) => store
                         .ensure_recognizer(spec, &progress)
-                        .map(|r| format!("{} ready ({} characters)", spec.label, r.characters.len()))
+                        .map(|r| {
+                            format!("{} ready ({} characters)", spec.label, r.characters.len())
+                        })
                         .map_err(|e| e.to_string()),
                     InstallTarget::Detector(spec) => store
                         .ensure_detector(spec, &progress)
                         .map(|_| format!("{} ready", spec.label))
                         .map_err(|e| e.to_string()),
-                    InstallTarget::Remove(key) => store.remove(key).map(|_| format!("{key} removed")).map_err(|e| e.to_string()),
+                    InstallTarget::Remove(key) => store
+                        .remove(key)
+                        .map(|_| format!("{key} removed"))
+                        .map_err(|e| e.to_string()),
                 }
             })
             .and_then(|r| r);
-            let _ = tx.send(Msg::ModelTask { key, removed, result });
+            let _ = tx.send(Msg::ModelTask {
+                key,
+                removed,
+                result,
+            });
             ctx.request_repaint();
         })
         .expect("spawn model thread");
@@ -164,7 +187,10 @@ pub fn format_plan(plan: &DryRunPlan) -> Vec<String> {
         plan.skipped_by_resume
     )];
     for (img, ranges) in &plan.images {
-        let name = img.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| img.display().to_string());
+        let name = img
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_else(|| img.display().to_string());
         out.push(format!("  {name}: {} chunk(s)", ranges.len()));
     }
     out
@@ -210,7 +236,13 @@ mod tests {
 
     #[test]
     fn outcome_text() {
-        let s = JobSummary { processed: 3, skipped: 1, failed: 0, outputs: vec![], epub: Some(PathBuf::from("x.epub")) };
+        let s = JobSummary {
+            processed: 3,
+            skipped: 1,
+            failed: 0,
+            outputs: vec![],
+            epub: Some(PathBuf::from("x.epub")),
+        };
         let t = format_outcome(JobKind::Run, &JobOutcome::Summary(s));
         assert!(t[0].contains("3 processed, 1 skipped, 0 failed"));
         assert!(t[1].contains("x.epub"));
@@ -227,9 +259,18 @@ mod tests {
             job_name: String::new(),
             config: ocrrr_core::PipelineConfig::default(),
         };
-        spawn_job(job, JobKind::DryRun, Arc::new(AtomicBool::new(false)), tx, ctx);
+        spawn_job(
+            job,
+            JobKind::DryRun,
+            Arc::new(AtomicBool::new(false)),
+            tx,
+            ctx,
+        );
         loop {
-            match rx.recv_timeout(std::time::Duration::from_secs(20)).expect("job result") {
+            match rx
+                .recv_timeout(std::time::Duration::from_secs(20))
+                .expect("job result")
+            {
                 Msg::JobDone(kind, _result) => {
                     assert_eq!(kind, JobKind::DryRun);
                     break;

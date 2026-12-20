@@ -25,7 +25,10 @@ pub use app::{GuiExtra, GuiOptions, OcrrrApp};
 
 /// Parse the process arguments and environment into [`GuiOptions`].
 pub fn options_from(args: &[String], env: impl Fn(&str) -> Option<String>) -> GuiOptions {
-    let mut o = GuiOptions { persist: true, ..Default::default() };
+    let mut o = GuiOptions {
+        persist: true,
+        ..Default::default()
+    };
     let mut it = args.iter().skip(1);
     while let Some(a) = it.next() {
         match a.as_str() {
@@ -33,7 +36,11 @@ pub fn options_from(args: &[String], env: impl Fn(&str) -> Option<String>) -> Gu
             "--demo" => o.demo = true,
             "--open" => {
                 if let Some(v) = it.next() {
-                    o.open = v.split(',').map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).collect();
+                    o.open = v
+                        .split(',')
+                        .map(|s| s.trim().to_string())
+                        .filter(|s| !s.is_empty())
+                        .collect();
                 }
             }
             "--size" => o.size = it.next().and_then(|v| parse_size(v)),
@@ -46,23 +53,37 @@ pub fn options_from(args: &[String], env: impl Fn(&str) -> Option<String>) -> Gu
             }
         }
     }
-    let truthy = |v: String| !matches!(v.trim().to_ascii_lowercase().as_str(), "" | "0" | "false" | "no");
+    let truthy = |v: String| {
+        !matches!(
+            v.trim().to_ascii_lowercase().as_str(),
+            "" | "0" | "false" | "no"
+        )
+    };
     if o.screenshot.is_none() {
-        o.screenshot = env("OCRRR_SCREENSHOT").filter(|v| !v.is_empty()).map(PathBuf::from);
+        o.screenshot = env("OCRRR_SCREENSHOT")
+            .filter(|v| !v.is_empty())
+            .map(PathBuf::from);
     }
     if !o.demo {
         o.demo = env("OCRRR_DEMO").map(truthy).unwrap_or(false);
     }
     if o.open.is_empty() {
         if let Some(v) = env("OCRRR_OPEN") {
-            o.open = v.split(',').map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).collect();
+            o.open = v
+                .split(',')
+                .map(|s| s.trim().to_string())
+                .filter(|s| !s.is_empty())
+                .collect();
         }
     }
     if o.size.is_none() {
         o.size = env("OCRRR_SIZE").and_then(|v| parse_size(&v));
     }
     if o.dark.is_none() {
-        o.dark = match env("OCRRR_THEME").map(|v| v.to_ascii_lowercase()).as_deref() {
+        o.dark = match env("OCRRR_THEME")
+            .map(|v| v.to_ascii_lowercase())
+            .as_deref()
+        {
             Some("dark") => Some(true),
             Some("light") => Some(false),
             _ => None,
@@ -89,21 +110,39 @@ pub fn run_native() -> eframe::Result<()> {
 }
 
 pub fn run_with(opts: GuiOptions) -> eframe::Result<()> {
-    let (w, h) = opts.size.or_else(|| if opts.persist { app::saved_window_size() } else { None }).unwrap_or((980.0, 780.0));
+    let (w, h) = opts
+        .size
+        .or_else(|| {
+            if opts.persist {
+                app::saved_window_size()
+            } else {
+                None
+            }
+        })
+        .unwrap_or((980.0, 780.0));
     let viewport = eframe::egui::ViewportBuilder::default()
         .with_title("ocrrr")
         .with_inner_size([w, h])
         .with_min_inner_size([320.0, 400.0])
         .with_drag_and_drop(true);
-    let options = eframe::NativeOptions { viewport, ..Default::default() };
-    eframe::run_native("ocrrr", options, Box::new(move |cc| Ok(Box::new(OcrrrApp::new(&cc.egui_ctx, &opts)))))
+    let options = eframe::NativeOptions {
+        viewport,
+        ..Default::default()
+    };
+    eframe::run_native(
+        "ocrrr",
+        options,
+        Box::new(move |cc| Ok(Box::new(OcrrrApp::new(&cc.egui_ctx, &opts)))),
+    )
 }
 
 /// Android entry point (the packaging project loads `libocrrr_gui.so` as a NativeActivity).
 #[cfg(target_os = "android")]
 #[no_mangle]
 fn android_main(app: winit::platform::android::activity::AndroidApp) {
-    android_logger::init_once(android_logger::Config::default().with_max_level(log::LevelFilter::Info));
+    android_logger::init_once(
+        android_logger::Config::default().with_max_level(log::LevelFilter::Info),
+    );
 
     // The app's private storage holds models and settings.
     if let Some(dir) = app.internal_data_path() {
@@ -135,10 +174,22 @@ fn android_main(app: winit::platform::android::activity::AndroidApp) {
         }
     }
 
-    let opts = GuiOptions { persist: true, autorun, ..Default::default() };
+    let opts = GuiOptions {
+        persist: true,
+        autorun,
+        ..Default::default()
+    };
     let viewport = eframe::egui::ViewportBuilder::default().with_title("ocrrr");
-    let options = eframe::NativeOptions { viewport, android_app: Some(app), ..Default::default() };
-    if let Err(e) = eframe::run_native("ocrrr", options, Box::new(move |cc| Ok(Box::new(OcrrrApp::new(&cc.egui_ctx, &opts))))) {
+    let options = eframe::NativeOptions {
+        viewport,
+        android_app: Some(app),
+        ..Default::default()
+    };
+    if let Err(e) = eframe::run_native(
+        "ocrrr",
+        options,
+        Box::new(move |cc| Ok(Box::new(OcrrrApp::new(&cc.egui_ctx, &opts)))),
+    ) {
         log::error!("ocrrr gui failed: {e}");
     }
 }
@@ -153,10 +204,20 @@ mod tests {
 
     #[test]
     fn args() {
-        let a: Vec<String> = ["ocrrr-gui", "--screenshot", "out/shot.png", "--demo", "--open", "models, results", "--size", "1100x800", "--dark"]
-            .iter()
-            .map(|s| s.to_string())
-            .collect();
+        let a: Vec<String> = [
+            "ocrrr-gui",
+            "--screenshot",
+            "out/shot.png",
+            "--demo",
+            "--open",
+            "models, results",
+            "--size",
+            "1100x800",
+            "--dark",
+        ]
+        .iter()
+        .map(|s| s.to_string())
+        .collect();
         let o = options_from(&a, no_env);
         assert_eq!(o.screenshot, Some(PathBuf::from("out/shot.png")));
         assert!(o.demo);
@@ -202,7 +263,10 @@ pub(crate) mod testutil {
 
     pub fn run_sized(ctx: &Context, w: f32, h: f32, run_ui: impl FnMut(&mut Ui)) {
         let input = RawInput {
-            screen_rect: Some(eframe::egui::Rect::from_min_size(eframe::egui::Pos2::ZERO, eframe::egui::vec2(w, h))),
+            screen_rect: Some(eframe::egui::Rect::from_min_size(
+                eframe::egui::Pos2::ZERO,
+                eframe::egui::vec2(w, h),
+            )),
             ..Default::default()
         };
         let mut out = ctx.run_ui(input, run_ui);

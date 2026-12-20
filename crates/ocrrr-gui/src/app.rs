@@ -10,10 +10,14 @@ use std::time::{Duration, Instant};
 use eframe::egui::{self, Align, Color32, Context, RichText, Ui};
 use serde::{Deserialize, Serialize};
 
-use ocrrr_cloud::{DEFAULT_VISION_OCR_PROMPT, DEFAULT_VISION_OCR_USER_PROMPT, GOOGLE_CLOUD_VISION_MODEL};
+use ocrrr_cloud::{
+    DEFAULT_VISION_OCR_PROMPT, DEFAULT_VISION_OCR_USER_PROMPT, GOOGLE_CLOUD_VISION_MODEL,
+};
 use ocrrr_core::{AppSettings, Event, Language, ModelChoice, OutputFormat};
 
-use crate::catalog::{is_hf_id, is_local_endpoint, strip_hf_prefix, Catalog, AUTO_LABEL, CUSTOM_LABEL};
+use crate::catalog::{
+    is_hf_id, is_local_endpoint, strip_hf_prefix, Catalog, AUTO_LABEL, CUSTOM_LABEL,
+};
 use crate::dialogs::chunk_preview::ChunkPreview;
 use crate::dialogs::cleanup::CleanupDialog;
 use crate::dialogs::compare::{CompareDialog, CompareEnv};
@@ -72,7 +76,11 @@ pub struct GuiExtra {
 
 impl Default for GuiExtra {
     fn default() -> Self {
-        Self { chunks_only: false, window_w: 980.0, window_h: 780.0 }
+        Self {
+            chunks_only: false,
+            window_w: 980.0,
+            window_h: 780.0,
+        }
     }
 }
 
@@ -147,7 +155,11 @@ pub struct OcrrrApp {
 
 impl OcrrrApp {
     pub fn new(ctx: &Context, opts: &GuiOptions) -> Self {
-        let mut settings = if opts.persist { safe(AppSettings::load).unwrap_or_default() } else { AppSettings::default() };
+        let mut settings = if opts.persist {
+            safe(AppSettings::load).unwrap_or_default()
+        } else {
+            AppSettings::default()
+        };
         if settings.config.cloud.credentials_path.is_empty() {
             if let Ok(p) = std::env::var("GOOGLE_APPLICATION_CREDENTIALS") {
                 settings.config.cloud.credentials_path = p;
@@ -159,8 +171,16 @@ impl OcrrrApp {
         if settings.config.cloud.user_prompt.trim().is_empty() {
             settings.config.cloud.user_prompt = DEFAULT_VISION_OCR_USER_PROMPT.to_string();
         }
-        let api_key = if opts.persist { safe(|| settings.api_key()).unwrap_or_default() } else { String::new() };
-        let extra = if opts.persist { load_extra() } else { GuiExtra::default() };
+        let api_key = if opts.persist {
+            safe(|| settings.api_key()).unwrap_or_default()
+        } else {
+            String::new()
+        };
+        let extra = if opts.persist {
+            load_extra()
+        } else {
+            GuiExtra::default()
+        };
         let (tx, rx) = channel();
         let mut app = Self {
             settings,
@@ -193,7 +213,11 @@ impl OcrrrApp {
             last_snapshot: String::new(),
             dirty_since: None,
             applied_dark: None,
-            screenshot: opts.screenshot.clone().map(|path| ScreenshotState { path, frames: 0, requested: false }),
+            screenshot: opts.screenshot.clone().map(|path| ScreenshotState {
+                path,
+                frames: 0,
+                requested: false,
+            }),
             fonts_installed: false,
             touch: cfg!(target_os = "android"),
             autorun: opts.autorun.clone(),
@@ -300,7 +324,11 @@ impl OcrrrApp {
         }
         if self.applied_dark != Some(self.settings.dark_mode) {
             self.applied_dark = Some(self.settings.dark_mode);
-            ctx.set_visuals(if self.settings.dark_mode { egui::Visuals::dark() } else { egui::Visuals::light() });
+            ctx.set_visuals(if self.settings.dark_mode {
+                egui::Visuals::dark()
+            } else {
+                egui::Visuals::light()
+            });
         }
         if let Some(a) = self.autorun.take() {
             self.add_paths(a.inputs.iter().map(PathBuf::from).collect());
@@ -314,7 +342,13 @@ impl OcrrrApp {
             self.start_job(ctx);
         }
         self.poll_messages(ctx);
-        let dropped: Vec<PathBuf> = ctx.input(|i| i.raw.dropped_files.iter().map(|f| f.path().to_path_buf()).collect());
+        let dropped: Vec<PathBuf> = ctx.input(|i| {
+            i.raw
+                .dropped_files
+                .iter()
+                .map(|f| f.path().to_path_buf())
+                .collect()
+        });
         if !dropped.is_empty() {
             self.add_paths(dropped);
         }
@@ -364,24 +398,28 @@ impl OcrrrApp {
     }
 
     fn drive_screenshot(&mut self, ctx: &Context) {
-        let Some(s) = &mut self.screenshot else { return };
+        let Some(s) = &mut self.screenshot else {
+            return;
+        };
         s.frames += 1;
         ctx.request_repaint();
         if s.frames == 12 && !s.requested {
             s.requested = true;
             let path = s.path.clone();
             let done_ctx = ctx.clone();
-            ctx.send_viewport_cmd(egui::ViewportCommand::Screenshot(egui::ScreenshotCallback::new(move |img| {
-                match save_color_image(&img, &path) {
-                    Ok(()) => eprintln!("screenshot saved to {}", path.display()),
-                    Err(e) => {
-                        eprintln!("could not save screenshot: {e}");
-                        std::process::exit(1);
+            ctx.send_viewport_cmd(egui::ViewportCommand::Screenshot(
+                egui::ScreenshotCallback::new(move |img| {
+                    match save_color_image(&img, &path) {
+                        Ok(()) => eprintln!("screenshot saved to {}", path.display()),
+                        Err(e) => {
+                            eprintln!("could not save screenshot: {e}");
+                            std::process::exit(1);
+                        }
                     }
-                }
-                done_ctx.send_viewport_cmd(egui::ViewportCommand::Close);
-                done_ctx.request_repaint();
-            })));
+                    done_ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+                    done_ctx.request_repaint();
+                }),
+            ));
         } else if s.frames > 600 {
             eprintln!("screenshot was not delivered");
             std::process::exit(1);
@@ -403,18 +441,28 @@ impl OcrrrApp {
                             }
                             if let JobOutcome::Summary(s) = &outcome {
                                 if let Some((_, t)) = self.progress {
-                                    self.progress = Some((s.processed + s.skipped + s.failed, t.max(s.processed + s.skipped + s.failed)));
+                                    self.progress = Some((
+                                        s.processed + s.skipped + s.failed,
+                                        t.max(s.processed + s.skipped + s.failed),
+                                    ));
                                 }
                             }
                             self.push_log("Done.");
                         }
                         Err(e) => {
                             self.push_log(&e);
-                            self.modals.push(Modal::Error { title: "OCR failed".into(), text: e });
+                            self.modals.push(Modal::Error {
+                                title: "OCR failed".into(),
+                                text: e,
+                            });
                         }
                     }
                 }
-                Msg::ModelTask { key, removed, result } => {
+                Msg::ModelTask {
+                    key,
+                    removed,
+                    result,
+                } => {
                     self.busy_models.remove(&key);
                     if let Some(alias) = self.aliases.remove(&key) {
                         self.busy_models.remove(&alias);
@@ -449,7 +497,9 @@ impl OcrrrApp {
                 self.stream.push_str(&s);
                 if self.stream.len() > 20_000 {
                     let cut = self.stream.len() - 20_000;
-                    let cut = (cut..self.stream.len()).find(|i| self.stream.is_char_boundary(*i)).unwrap_or(0);
+                    let cut = (cut..self.stream.len())
+                        .find(|i| self.stream.is_char_boundary(*i))
+                        .unwrap_or(0);
                     self.stream.drain(..cut);
                 }
             }
@@ -465,11 +515,17 @@ impl OcrrrApp {
                 }
             }
             Event::ImageDone { image, output } => {
-                let name = image.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+                let name = image
+                    .file_name()
+                    .map(|n| n.to_string_lossy().into_owned())
+                    .unwrap_or_default();
                 self.push_log(&format!("OK  {name} -> {}", output.display()));
             }
             Event::ImageFailed { image, error } => {
-                let name = image.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+                let name = image
+                    .file_name()
+                    .map(|n| n.to_string_lossy().into_owned())
+                    .unwrap_or_default();
                 self.push_log(&format!("FAILED  {name}: {error}"));
             }
         }
@@ -526,18 +582,37 @@ impl OcrrrApp {
         } else {
             JobKind::Run
         };
-        if let Err(p) = check_ready(&self.settings.config, &self.api_key, &self.settings.inputs, kind == JobKind::Run) {
-            self.modals.push(Modal::Error { title: p.title().into(), text: p.text().into() });
+        if let Err(p) = check_ready(
+            &self.settings.config,
+            &self.api_key,
+            &self.settings.inputs,
+            kind == JobKind::Run,
+        ) {
+            self.modals.push(Modal::Error {
+                title: p.title().into(),
+                text: p.text().into(),
+            });
             return;
         }
         let out = self.output_dir();
-        if !self.settings.output_dir.trim().is_empty() || std::env::var_os("OCRRR_DEFAULT_OUTPUT").is_some() {
+        if !self.settings.output_dir.trim().is_empty()
+            || std::env::var_os("OCRRR_DEFAULT_OUTPUT").is_some()
+        {
             if let Err(e) = std::fs::create_dir_all(&out) {
-                self.modals.push(Modal::Error { title: "Output folder".into(), text: format!("Could not create {}: {e}", out.display()) });
+                self.modals.push(Modal::Error {
+                    title: "Output folder".into(),
+                    text: format!("Could not create {}: {e}", out.display()),
+                });
                 return;
             }
         }
-        let job = build_job(&self.settings.config, &self.api_key, &self.settings.inputs, out, &self.settings.job_name);
+        let job = build_job(
+            &self.settings.config,
+            &self.api_key,
+            &self.settings.inputs,
+            out,
+            &self.settings.job_name,
+        );
         self.log.clear();
         self.stream.clear();
         self.downloads.clear();
@@ -549,7 +624,10 @@ impl OcrrrApp {
             worker::describe_choice(&job.config.model)
         ));
         let cancel = Arc::new(AtomicBool::new(false));
-        self.job = Some(RunningJob { cancel: cancel.clone(), kind });
+        self.job = Some(RunningJob {
+            cancel: cancel.clone(),
+            kind,
+        });
         worker::spawn_job(job, kind, cancel, self.tx.clone(), ctx.clone());
     }
 
@@ -563,7 +641,10 @@ impl OcrrrApp {
 
     fn install(&mut self, ctx: &Context, target: InstallTarget) {
         let Some(root) = self.catalog.models_root.clone() else {
-            self.modals.push(Modal::Error { title: "Models".into(), text: "The local model folder is unavailable.".into() });
+            self.modals.push(Modal::Error {
+                title: "Models".into(),
+                text: "The local model folder is unavailable.".into(),
+            });
             return;
         };
         let key = target.key();
@@ -587,7 +668,8 @@ impl OcrrrApp {
                 self.model_msgs.insert(key, Err(e.to_string()));
             }
             None => {
-                self.model_msgs.insert(key, Err("custom models are unavailable".into()));
+                self.model_msgs
+                    .insert(key, Err("custom models are unavailable".into()));
             }
         }
     }
@@ -602,39 +684,69 @@ impl OcrrrApp {
         if self.settings.inputs.is_empty() {
             None
         } else {
-            Some(self.selected.iter().next().copied().filter(|i| *i < self.settings.inputs.len()).unwrap_or(0))
+            Some(
+                self.selected
+                    .iter()
+                    .next()
+                    .copied()
+                    .filter(|i| *i < self.settings.inputs.len())
+                    .unwrap_or(0),
+            )
         }
     }
 
     fn open_preview(&mut self, ctx: &Context) {
         match self.selected_or_first() {
             Some(i) => {
-                self.dialogs.preview = Some(ChunkPreview::new(ctx, self.settings.inputs.clone(), i, self.settings.config.clone()));
+                self.dialogs.preview = Some(ChunkPreview::new(
+                    ctx,
+                    self.settings.inputs.clone(),
+                    i,
+                    self.settings.config.clone(),
+                ));
             }
-            None => self.modals.push(Modal::Error { title: "No images".into(), text: "Add at least one image first.".into() }),
+            None => self.modals.push(Modal::Error {
+                title: "No images".into(),
+                text: "Add at least one image first.".into(),
+            }),
         }
     }
 
     fn open_compare(&mut self, ctx: &Context) {
         let _ = ctx;
         if self.settings.inputs.is_empty() {
-            self.modals.push(Modal::Error { title: "No images".into(), text: "Add at least one image first.".into() });
+            self.modals.push(Modal::Error {
+                title: "No images".into(),
+                text: "Add at least one image first.".into(),
+            });
             return;
         }
         let mut images = self.settings.inputs.clone();
         if let Some(i) = self.selected_or_first() {
             images.swap(0, i);
         }
-        self.dialogs.compare = Some(CompareDialog::new(images, &self.catalog, &self.settings.custom_models, &self.settings.config.model));
+        self.dialogs.compare = Some(CompareDialog::new(
+            images,
+            &self.catalog,
+            &self.settings.custom_models,
+            &self.settings.config.model,
+        ));
     }
 
     fn open_progress(&mut self) {
         let name = self.settings.job_name.trim().to_string();
         if name.is_empty() {
-            self.modals.push(Modal::Info { title: "Progress".into(), text: "Enter a job name first.".into() });
+            self.modals.push(Modal::Info {
+                title: "Progress".into(),
+                text: "Enter a job name first.".into(),
+            });
             return;
         }
-        self.dialogs.progress = Some(ProgressDialog::new(name, self.results_dir(), self.settings.inputs.len()));
+        self.dialogs.progress = Some(ProgressDialog::new(
+            name,
+            self.results_dir(),
+            self.settings.inputs.len(),
+        ));
     }
 
     fn compare_env(&self) -> CompareEnv {
@@ -687,7 +799,12 @@ impl OcrrrApp {
             }
         }
         if let Some(mut d) = self.dialogs.models.take() {
-            let view = ModelsView { catalog: &self.catalog, downloads: &self.downloads, busy: &self.busy_models, messages: &self.model_msgs };
+            let view = ModelsView {
+                catalog: &self.catalog,
+                downloads: &self.downloads,
+                busy: &self.busy_models,
+                messages: &self.model_msgs,
+            };
             let (open, actions) = d.show(ctx, &view);
             if open {
                 self.dialogs.models = Some(d);
@@ -697,7 +814,11 @@ impl OcrrrApp {
                     ModelsAction::Install(t) => self.install(ctx, t),
                     ModelsAction::InstallCustom(id) => self.install_custom(ctx, &id),
                     ModelsAction::Remove(key) => {
-                        let label = self.catalog.local(&key).map(|m| m.label.clone()).unwrap_or_else(|| key.clone());
+                        let label = self
+                            .catalog
+                            .local(&key)
+                            .map(|m| m.label.clone())
+                            .unwrap_or_else(|| key.clone());
                         self.modals.push(Modal::Confirm {
                             title: "Remove model".into(),
                             text: format!("Delete the downloaded files of \"{label}\"? They are downloaded again when needed."),
@@ -740,7 +861,10 @@ impl OcrrrApp {
 }
 
 fn load_extra() -> GuiExtra {
-    extra_path().and_then(|p| std::fs::read_to_string(p).ok()).and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default()
+    extra_path()
+        .and_then(|p| std::fs::read_to_string(p).ok())
+        .and_then(|t| serde_json::from_str(&t).ok())
+        .unwrap_or_default()
 }
 
 fn save_extra(extra: &GuiExtra) {
@@ -816,14 +940,18 @@ mod tests {
     }
 
     fn temp_images(tag: &str, names: &[&str]) -> (PathBuf, Vec<PathBuf>) {
-        let dir = std::env::temp_dir().join(format!("ocrrr-gui-app-{tag}-{}", std::process::id())).join("Chapter 7");
+        let dir = std::env::temp_dir()
+            .join(format!("ocrrr-gui-app-{tag}-{}", std::process::id()))
+            .join("Chapter 7");
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let files: Vec<PathBuf> = names
             .iter()
             .map(|n| {
                 let p = dir.join(n);
-                image::RgbImage::from_pixel(8, 8, image::Rgb([255, 255, 255])).save(&p).unwrap();
+                image::RgbImage::from_pixel(8, 8, image::Rgb([255, 255, 255]))
+                    .save(&p)
+                    .unwrap();
                 p
             })
             .collect();
@@ -865,7 +993,9 @@ mod tests {
         let mut a = app(&ctx);
         a.add_paths(files);
         a.settings.output_dir = dir.to_string_lossy().into_owned();
-        for name in ["models", "results", "compare", "cleanup", "preview", "progress", "custom", "unknown"] {
+        for name in [
+            "models", "results", "compare", "cleanup", "preview", "progress", "custom", "unknown",
+        ] {
             a.open_dialog(&ctx, name);
         }
         assert!(a.has_dialog_open());
@@ -884,7 +1014,11 @@ mod tests {
         let mut a = app(&ctx);
         a.add_paths(vec![dir.clone()]);
         assert_eq!(a.inputs().len(), 2);
-        assert!(a.inputs()[0].ends_with("2.png"), "natural order: {:?}", a.inputs());
+        assert!(
+            a.inputs()[0].ends_with("2.png"),
+            "natural order: {:?}",
+            a.inputs()
+        );
         assert_eq!(a.settings.job_name, "Chapter 7");
         a.add_paths(files.clone());
         assert_eq!(a.inputs().len(), 2, "no duplicates");
@@ -901,12 +1035,16 @@ mod tests {
         let ctx = Context::default();
         let mut a = app(&ctx);
         a.start_job(&ctx);
-        assert!(matches!(a.modals.last(), Some(Modal::Error { title, .. }) if title == "No images"));
+        assert!(
+            matches!(a.modals.last(), Some(Modal::Error { title, .. }) if title == "No images")
+        );
         a.modals.clear();
         a.settings.inputs = vec!["x.png".into()];
         a.settings.config.model = ModelChoice::Cloud("gpt-5".into());
         a.start_job(&ctx);
-        assert!(matches!(a.modals.last(), Some(Modal::Error { title, .. }) if title == "Missing credentials"));
+        assert!(
+            matches!(a.modals.last(), Some(Modal::Error { title, .. }) if title == "Missing credentials")
+        );
         assert!(!a.is_running());
     }
 
@@ -937,13 +1075,24 @@ mod tests {
         assert_eq!(a.log.iter().cloned().collect::<Vec<_>>(), vec!["a", "b"]);
         a.on_event(Event::Progress { done: 2, total: 5 });
         assert_eq!(a.progress, Some((2, 5)));
-        a.on_event(Event::Download { file: "r/f.onnx".into(), done: 10, total: Some(100) });
+        a.on_event(Event::Download {
+            file: "r/f.onnx".into(),
+            done: 10,
+            total: Some(100),
+        });
         assert_eq!(a.downloads.len(), 1);
-        a.on_event(Event::Download { file: "r/f.onnx".into(), done: 100, total: Some(100) });
+        a.on_event(Event::Download {
+            file: "r/f.onnx".into(),
+            done: 100,
+            total: Some(100),
+        });
         assert!(a.downloads.is_empty());
         a.on_event(Event::Stream("x".repeat(30_000)));
         assert!(a.stream.len() <= 20_000);
-        a.on_event(Event::ImageFailed { image: PathBuf::from("a/1.png"), error: "bad".into() });
+        a.on_event(Event::ImageFailed {
+            image: PathBuf::from("a/1.png"),
+            error: "bad".into(),
+        });
         assert!(a.log.back().unwrap().contains("FAILED  1.png: bad"));
         for i in 0..6000 {
             a.push_log(&format!("l{i}"));
@@ -983,7 +1132,10 @@ mod tests {
         assert!(a.dirty_since.is_none(), "an idle frame changes nothing");
         a.settings.job_name = "changed".into();
         run_sized(&ctx, 900.0, 700.0, |ui| a.update_ui(ui));
-        assert!(a.dirty_since.is_some(), "a change starts the debounce timer");
+        assert!(
+            a.dirty_since.is_some(),
+            "a change starts the debounce timer"
+        );
         a.api_key = "k".into();
         let before = a.snapshot();
         a.api_key = "k2".into();
@@ -993,7 +1145,9 @@ mod tests {
     #[test]
     fn screenshot_png_roundtrip() {
         let img = egui::ColorImage::filled([5, 3], Color32::from_rgb(10, 20, 30));
-        let path = std::env::temp_dir().join(format!("ocrrr-gui-shot-{}", std::process::id())).join("s.png");
+        let path = std::env::temp_dir()
+            .join(format!("ocrrr-gui-shot-{}", std::process::id()))
+            .join("s.png");
         save_color_image(&img, &path).unwrap();
         let back = image::open(&path).unwrap().to_rgba8();
         assert_eq!(back.dimensions(), (5, 3));
@@ -1004,7 +1158,12 @@ mod tests {
     #[test]
     fn demo_dialog_options() {
         let ctx = Context::default();
-        let opts = GuiOptions { demo: true, open: vec!["results".into(), "models".into()], dark: Some(true), ..Default::default() };
+        let opts = GuiOptions {
+            demo: true,
+            open: vec!["results".into(), "models".into()],
+            dark: Some(true),
+            ..Default::default()
+        };
         let mut a = OcrrrApp::new(&ctx, &opts);
         assert!(a.settings.dark_mode);
         assert!(a.has_dialog_open());

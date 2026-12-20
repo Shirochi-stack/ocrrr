@@ -31,13 +31,25 @@ fn setup(images: &[(&str, u32, u32)]) -> Setup {
         page_png(&input.join(name), *w, *h);
     }
     let output = dir.path().join("out");
-    Setup { _dir: dir, input, output }
+    Setup {
+        _dir: dir,
+        input,
+        output,
+    }
 }
 
 fn job(s: &Setup, f: impl FnOnce(&mut PipelineConfig)) -> Job {
-    let mut config = PipelineConfig { api_call_delay_seconds: 0.0, ..PipelineConfig::default() };
+    let mut config = PipelineConfig {
+        api_call_delay_seconds: 0.0,
+        ..PipelineConfig::default()
+    };
     f(&mut config);
-    Job { inputs: vec![s.input.clone()], output_dir: s.output.clone(), job_name: String::new(), config }
+    Job {
+        inputs: vec![s.input.clone()],
+        output_dir: s.output.clone(),
+        job_name: String::new(),
+        config,
+    }
 }
 
 /// Remote fake: blocks are `<p>H<height></p>`; responses are truncated above `truncate_over`;
@@ -53,7 +65,14 @@ struct FakeRemote {
 
 impl FakeRemote {
     fn new() -> Self {
-        Self { calls: AtomicUsize::new(0), truncate_over: u32::MAX, fail_width: 0, concurrent: AtomicUsize::new(0), max_concurrent: AtomicUsize::new(0), sleep_ms: 0 }
+        Self {
+            calls: AtomicUsize::new(0),
+            truncate_over: u32::MAX,
+            fail_width: 0,
+            concurrent: AtomicUsize::new(0),
+            max_concurrent: AtomicUsize::new(0),
+            sleep_ms: 0,
+        }
     }
 }
 
@@ -61,8 +80,15 @@ impl ChunkOcr for FakeRemote {
     fn is_remote(&self) -> bool {
         true
     }
-    fn ocr_chunk(&self, image: &RgbImage, png: Option<&[u8]>, events: &(dyn Fn(Event) + Sync)) -> anyhow::Result<ChunkText> {
-        assert!(png.map(|p| p.starts_with(&[0x89, b'P', b'N', b'G'])).unwrap_or(false));
+    fn ocr_chunk(
+        &self,
+        image: &RgbImage,
+        png: Option<&[u8]>,
+        events: &(dyn Fn(Event) + Sync),
+    ) -> anyhow::Result<ChunkText> {
+        assert!(png
+            .map(|p| p.starts_with(&[0x89, b'P', b'N', b'G']))
+            .unwrap_or(false));
         self.calls.fetch_add(1, Ordering::SeqCst);
         let now = self.concurrent.fetch_add(1, Ordering::SeqCst) + 1;
         self.max_concurrent.fetch_max(now, Ordering::SeqCst);
@@ -75,7 +101,10 @@ impl ChunkOcr for FakeRemote {
             bail!("boom");
         }
         let h = image.height();
-        Ok(ChunkText::Blocks { blocks: vec![format!("<p>H{h}</p>")], truncated: h > self.truncate_over })
+        Ok(ChunkText::Blocks {
+            blocks: vec![format!("<p>H{h}</p>")],
+            truncated: h > self.truncate_over,
+        })
     }
 }
 
@@ -85,7 +114,12 @@ struct FakeLocal {
 }
 
 impl ChunkOcr for FakeLocal {
-    fn ocr_chunk(&self, image: &RgbImage, png: Option<&[u8]>, _events: &(dyn Fn(Event) + Sync)) -> anyhow::Result<ChunkText> {
+    fn ocr_chunk(
+        &self,
+        image: &RgbImage,
+        png: Option<&[u8]>,
+        _events: &(dyn Fn(Event) + Sync),
+    ) -> anyhow::Result<ChunkText> {
         assert!(png.is_none());
         let page = PageResult {
             paragraphs: vec![format!("local h{}", image.height())],
@@ -117,7 +151,10 @@ fn collect_images_natural_and_filtered() {
     page_png(&s.input.join("sub").join("deep.png"), 20, 20);
     let loose = s.input.join("sub").join("deep.png");
     let got = collect_images(&[s.input.clone(), loose.clone(), s.input.join("notes.txt")]);
-    let names: Vec<String> = got.iter().map(|p| p.file_name().unwrap().to_string_lossy().into_owned()).collect();
+    let names: Vec<String> = got
+        .iter()
+        .map(|p| p.file_name().unwrap().to_string_lossy().into_owned())
+        .collect();
     assert_eq!(names, vec!["p1.jpg", "p2.PNG", "p10.png", "deep.png"]);
 }
 
@@ -134,7 +171,11 @@ fn job_name_derivation() {
 
 #[test]
 fn basic_flow_resume_and_progress() {
-    let s = setup(&[("p1.png", 120, 300), ("p2.png", 120, 300), ("p10.png", 120, 300)]);
+    let s = setup(&[
+        ("p1.png", 120, 300),
+        ("p2.png", 120, 300),
+        ("p10.png", 120, 300),
+    ]);
     let j = job(&s, |_| {});
     let events = Mutex::new(Vec::new());
     let cancel = no_cancel();
@@ -144,15 +185,32 @@ fn basic_flow_resume_and_progress() {
     let results = s.output.join("OCR Results").join("My Book");
     for n in ["p1", "p2", "p10"] {
         let html = std::fs::read_to_string(results.join(format!("{n}.html"))).unwrap();
-        assert!(html.contains("<title>") && html.contains("<p>H300</p>"), "{html}");
+        assert!(
+            html.contains("<title>") && html.contains("<p>H300</p>"),
+            "{html}"
+        );
     }
     let prog = progress::load_progress(&results);
     assert_eq!(prog.len(), 3);
     {
         let ev = events.lock().unwrap();
-        let progress_events: Vec<(usize, usize)> = ev.iter().filter_map(|e| if let Event::Progress { done, total } = e { Some((*done, *total)) } else { None }).collect();
+        let progress_events: Vec<(usize, usize)> = ev
+            .iter()
+            .filter_map(|e| {
+                if let Event::Progress { done, total } = e {
+                    Some((*done, *total))
+                } else {
+                    None
+                }
+            })
+            .collect();
         assert_eq!(progress_events, vec![(0, 3), (1, 3), (2, 3), (3, 3)]);
-        assert_eq!(ev.iter().filter(|e| matches!(e, Event::ImageDone { .. })).count(), 3);
+        assert_eq!(
+            ev.iter()
+                .filter(|e| matches!(e, Event::ImageDone { .. }))
+                .count(),
+            3
+        );
     }
     // second run skips everything and calls nothing
     let before = fake.calls.load(Ordering::SeqCst);
@@ -165,14 +223,22 @@ fn basic_flow_resume_and_progress() {
     let sum = run_job_with(&j2, &cancel, &|_| {}, &fake).unwrap();
     assert_eq!((sum.processed, sum.skipped), (3, 0));
     // deleting an entry from progress.json reprocesses just that image
-    progress::write_progress(&results, &["p1".to_string(), "p2".to_string()].into_iter().collect()).unwrap();
+    progress::write_progress(
+        &results,
+        &["p1".to_string(), "p2".to_string()].into_iter().collect(),
+    )
+    .unwrap();
     let sum = run_job_with(&j, &cancel, &|_| {}, &fake).unwrap();
     assert_eq!((sum.processed, sum.skipped), (1, 2));
 }
 
 #[test]
 fn cancel_stops_between_images() {
-    let s = setup(&[("p1.png", 120, 300), ("p2.png", 120, 300), ("p3.png", 120, 300)]);
+    let s = setup(&[
+        ("p1.png", 120, 300),
+        ("p2.png", 120, 300),
+        ("p3.png", 120, 300),
+    ]);
     let j = job(&s, |_| {});
     let cancel = no_cancel();
     let fake = FakeRemote::new();
@@ -183,7 +249,10 @@ fn cancel_stops_between_images() {
     };
     let sum = run_job_with(&j, &cancel, &on_event, &fake).unwrap();
     assert_eq!(sum.processed, 1);
-    assert_eq!(progress::load_progress(&s.output.join("OCR Results").join("My Book")).len(), 1);
+    assert_eq!(
+        progress::load_progress(&s.output.join("OCR Results").join("My Book")).len(),
+        1
+    );
 }
 
 #[test]
@@ -200,7 +269,12 @@ fn cancel_mid_image_writes_nothing() {
     };
     let sum = run_job_with(&j, &cancel, &on_event, &fake).unwrap();
     assert_eq!((sum.processed, sum.failed), (0, 0));
-    assert!(!s.output.join("OCR Results").join("My Book").join("p1.html").exists());
+    assert!(!s
+        .output
+        .join("OCR Results")
+        .join("My Book")
+        .join("p1.html")
+        .exists());
     assert!(fake.calls.load(Ordering::SeqCst) < 3);
 }
 
@@ -218,7 +292,9 @@ fn failures_are_reported_and_not_marked_done() {
     let prog = progress::load_progress(&results);
     assert!(prog.contains("a") && prog.contains("c") && !prog.contains("b"));
     let ev = events.lock().unwrap();
-    assert!(ev.iter().any(|e| matches!(e, Event::ImageFailed { error, .. } if error.contains("boom"))));
+    assert!(ev
+        .iter()
+        .any(|e| matches!(e, Event::ImageFailed { error, .. } if error.contains("boom"))));
 }
 
 #[test]
@@ -239,11 +315,19 @@ fn partial_chunk_failure_keeps_text_but_not_progress() {
         fn is_remote(&self) -> bool {
             true
         }
-        fn ocr_chunk(&self, image: &RgbImage, _p: Option<&[u8]>, _e: &(dyn Fn(Event) + Sync)) -> anyhow::Result<ChunkText> {
+        fn ocr_chunk(
+            &self,
+            image: &RgbImage,
+            _p: Option<&[u8]>,
+            _e: &(dyn Fn(Event) + Sync),
+        ) -> anyhow::Result<ChunkText> {
             if self.0.fetch_add(1, Ordering::SeqCst) == 1 {
                 bail!("flaky");
             }
-            Ok(ChunkText::Blocks { blocks: vec![format!("<p>H{}</p>", image.height())], truncated: false })
+            Ok(ChunkText::Blocks {
+                blocks: vec![format!("<p>H{}</p>", image.height())],
+                truncated: false,
+            })
         }
     }
     let s = setup(&[("tall.png", 120, 2600)]);
@@ -269,13 +353,27 @@ fn tall_image_is_split_and_parallel_limited() {
     let calls = fake.calls.load(Ordering::SeqCst);
     assert!(calls >= 3, "{calls}");
     assert!(fake.max_concurrent.load(Ordering::SeqCst) <= 2);
-    assert!(fake.max_concurrent.load(Ordering::SeqCst) >= 2, "should use both slots");
-    let html = std::fs::read_to_string(s.output.join("OCR Results").join("My Book").join("tall.html")).unwrap();
+    assert!(
+        fake.max_concurrent.load(Ordering::SeqCst) >= 2,
+        "should use both slots"
+    );
+    let html = std::fs::read_to_string(
+        s.output
+            .join("OCR Results")
+            .join("My Book")
+            .join("tall.html"),
+    )
+    .unwrap();
     assert_eq!(html.matches("<p>H").count(), calls);
     // kept chunks and debug output
     let chunks = s.output.join("OCR Chunks").join("My Book").join("tall");
     assert!(chunks.join("chunk_0001.png").exists());
-    let dbg = s.output.join("OCR Results").join("My Book").join("debug_chunks").join("tall");
+    let dbg = s
+        .output
+        .join("OCR Results")
+        .join("My Book")
+        .join("debug_chunks")
+        .join("tall");
     assert!(dbg.join("ocr_text").join("chunk_0001.html").exists());
     assert!(dbg.join("ocr_text").join("chunk_0001.txt").exists());
     assert!(dbg.join("chunk_images").join("chunk_0001.png").exists());
@@ -296,7 +394,10 @@ fn delay_spaces_out_request_starts() {
     // consecutive starts are at least `delay` apart (the first one is not delayed)
     assert!(s[1].1 - s[0].1 >= Duration::from_millis(70), "{s:?}");
     assert!(s[2].1 - s[1].1 >= Duration::from_millis(70), "{s:?}");
-    assert!(s[0].1 < Duration::from_millis(500), "first start is immediate: {s:?}");
+    assert!(
+        s[0].1 < Duration::from_millis(500),
+        "first start is immediate: {s:?}"
+    );
 }
 
 #[test]
@@ -312,7 +413,8 @@ fn truncation_retries_then_rechunks() {
     assert_eq!((sum.processed, sum.failed), (1, 0));
     // 1000 (2 calls) -> 2x500 (2 calls each) -> 4x250 (1 call each)
     assert_eq!(fake.calls.load(Ordering::SeqCst), 10);
-    let html = std::fs::read_to_string(s.output.join("OCR Results").join("My Book").join("p.html")).unwrap();
+    let html = std::fs::read_to_string(s.output.join("OCR Results").join("My Book").join("p.html"))
+        .unwrap();
     assert_eq!(html.matches("<p>H250</p>").count(), 4, "{html}");
     assert!(!html.contains("<p>H1000</p>") && !html.contains("<p>H500</p>"));
 }
@@ -336,7 +438,8 @@ fn still_truncated_tiny_chunk_keeps_text() {
     fake.truncate_over = 10;
     let sum = run_job_with(&j, &no_cancel(), &|_| {}, &fake).unwrap();
     assert_eq!(sum.processed, 1);
-    let html = std::fs::read_to_string(s.output.join("OCR Results").join("My Book").join("p.html")).unwrap();
+    let html = std::fs::read_to_string(s.output.join("OCR Results").join("My Book").join("p.html"))
+        .unwrap();
     assert!(html.contains("<p>H80</p>"));
 }
 
@@ -347,10 +450,16 @@ fn formats_filters_dedupe_cleanup_and_epub() {
         fn is_remote(&self) -> bool {
             true
         }
-        fn ocr_chunk(&self, _i: &RgbImage, _p: Option<&[u8]>, _e: &(dyn Fn(Event) + Sync)) -> anyhow::Result<ChunkText> {
+        fn ocr_chunk(
+            &self,
+            _i: &RgbImage,
+            _p: Option<&[u8]>,
+            _e: &(dyn Fn(Event) + Sync),
+        ) -> anyhow::Result<ChunkText> {
             Ok(ChunkText::Blocks {
                 blocks: vec![
-                    "<p>nǐ hǎo ma<br>\nThe quick brown fox jumps over the lazy dog today.</p>".into(),
+                    "<p>nǐ hǎo ma<br>\nThe quick brown fox jumps over the lazy dog today.</p>"
+                        .into(),
                     "<p>The quick brown fox jumps over the lazy dog today!</p>".into(),
                     "<p>WATERMARK</p>".into(),
                     "<p>a &amp; b</p>".into(),
@@ -373,19 +482,54 @@ fn formats_filters_dedupe_cleanup_and_epub() {
     };
     let results = s.output.join("OCR Results").join("My Book");
 
-    let sum = run_job_with(&mk(crate::config::OutputFormat::Html), &no_cancel(), &|_| {}, &Fixed).unwrap();
+    let sum = run_job_with(
+        &mk(crate::config::OutputFormat::Html),
+        &no_cancel(),
+        &|_| {},
+        &Fixed,
+    )
+    .unwrap();
     let html = std::fs::read_to_string(results.join("p1.html")).unwrap();
-    assert!(!html.contains("nǐ hǎo") && !html.contains("WATERMARK") && !html.contains("brown fox jumps over the lazy dog today!"));
-    assert!(html.contains("<p>The quick brown fox jumps over the lazy dog today.</p><p>a &amp; b</p>"), "{html}");
+    assert!(
+        !html.contains("nǐ hǎo")
+            && !html.contains("WATERMARK")
+            && !html.contains("brown fox jumps over the lazy dog today!")
+    );
+    assert!(
+        html.contains("<p>The quick brown fox jumps over the lazy dog today.</p><p>a &amp; b</p>"),
+        "{html}"
+    );
     let epub = sum.epub.clone().expect("epub exported");
     assert!(epub.ends_with("My Book.epub") && epub.exists());
 
-    run_job_with(&mk(crate::config::OutputFormat::Txt), &no_cancel(), &|_| {}, &Fixed).unwrap();
-    assert_eq!(std::fs::read_to_string(results.join("p1.txt")).unwrap(), "The quick brown fox jumps over the lazy dog today.\n\na & b");
-    run_job_with(&mk(crate::config::OutputFormat::Md), &no_cancel(), &|_| {}, &Fixed).unwrap();
+    run_job_with(
+        &mk(crate::config::OutputFormat::Txt),
+        &no_cancel(),
+        &|_| {},
+        &Fixed,
+    )
+    .unwrap();
+    assert_eq!(
+        std::fs::read_to_string(results.join("p1.txt")).unwrap(),
+        "The quick brown fox jumps over the lazy dog today.\n\na & b"
+    );
+    run_job_with(
+        &mk(crate::config::OutputFormat::Md),
+        &no_cancel(),
+        &|_| {},
+        &Fixed,
+    )
+    .unwrap();
     assert!(results.join("p1.md").exists());
-    run_job_with(&mk(crate::config::OutputFormat::Json), &no_cancel(), &|_| {}, &Fixed).unwrap();
-    let v: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(results.join("p2.json")).unwrap()).unwrap();
+    run_job_with(
+        &mk(crate::config::OutputFormat::Json),
+        &no_cancel(),
+        &|_| {},
+        &Fixed,
+    )
+    .unwrap();
+    let v: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(results.join("p2.json")).unwrap()).unwrap();
     assert_eq!(v["image"], "p2");
     assert_eq!(v["model"], "auto");
 }
@@ -400,12 +544,30 @@ fn local_engine_pages_are_joined() {
     let j = job(&s, |_| {});
     let sum = run_job_with(&j, &no_cancel(), &|_| {}, &FakeLocal { opens: false }).unwrap();
     assert_eq!(sum.processed, 1);
-    let html = std::fs::read_to_string(s.output.join("OCR Results").join("My Book").join("tall.html")).unwrap();
+    let html = std::fs::read_to_string(
+        s.output
+            .join("OCR Results")
+            .join("My Book")
+            .join("tall.html"),
+    )
+    .unwrap();
     // chunks that continue the previous paragraph are merged into one block
     assert_eq!(html.matches("<p>").count(), 1, "{html}");
-    let sum = run_job_with(&job(&s, |c| c.resume_processing = false), &no_cancel(), &|_| {}, &FakeLocal { opens: true }).unwrap();
+    let sum = run_job_with(
+        &job(&s, |c| c.resume_processing = false),
+        &no_cancel(),
+        &|_| {},
+        &FakeLocal { opens: true },
+    )
+    .unwrap();
     assert_eq!(sum.processed, 1);
-    let html = std::fs::read_to_string(s.output.join("OCR Results").join("My Book").join("tall.html")).unwrap();
+    let html = std::fs::read_to_string(
+        s.output
+            .join("OCR Results")
+            .join("My Book")
+            .join("tall.html"),
+    )
+    .unwrap();
     assert!(html.matches("<p>").count() >= 3, "{html}");
 }
 
@@ -443,7 +605,12 @@ fn chunk_only_and_use_existing_chunks() {
     let j = job(&s, |_| {});
     let files = chunk_only(&j, &|_| {}).unwrap();
     assert!(files.len() >= 3);
-    assert!(files[0].ends_with(Path::new("OCR Chunks").join("My Book").join("tall").join("chunk_0001.png")));
+    assert!(files[0].ends_with(
+        Path::new("OCR Chunks")
+            .join("My Book")
+            .join("tall")
+            .join("chunk_0001.png")
+    ));
     assert!(files.iter().all(|f| f.exists()));
 
     let mut uj = j.clone();
@@ -459,20 +626,39 @@ fn chunk_only_and_use_existing_chunks() {
 #[test]
 fn cleanup_only_with_backups() {
     let dir = tempfile::tempdir().unwrap();
-    let html = output::blocks_to_html_document(&["<p>Hello  world</p>".to_string(), "<p>X</p>".to_string()], "a");
+    let html = output::blocks_to_html_document(
+        &["<p>Hello  world</p>".to_string(), "<p>X</p>".to_string()],
+        "a",
+    );
     std::fs::write(dir.path().join("a.html"), &html).unwrap();
-    std::fs::write(dir.path().join("b.html"), output::blocks_to_html_document(&["<p>fine</p>".to_string()], "b")).unwrap();
+    std::fs::write(
+        dir.path().join("b.html"),
+        output::blocks_to_html_document(&["<p>fine</p>".to_string()], "b"),
+    )
+    .unwrap();
     std::fs::write(dir.path().join("c.txt"), "Hello  there\n\nX\n\nkeep").unwrap();
     std::fs::write(dir.path().join("progress.json"), "{\"completed\":[]}").unwrap();
-    let rules = vec![CleanupRule::new(r"\s{2,}", " "), CleanupRule::new("^X$", "")];
+    let rules = vec![
+        CleanupRule::new(r"\s{2,}", " "),
+        CleanupRule::new("^X$", ""),
+    ];
     let changed = cleanup_only(dir.path(), &rules, true).unwrap();
     assert_eq!(changed, 2, "b.html is unchanged");
     let a = std::fs::read_to_string(dir.path().join("a.html")).unwrap();
     assert!(a.contains("<p>Hello world</p>") && !a.contains("<p>X</p>"));
-    assert_eq!(std::fs::read_to_string(dir.path().join("a.html.bak")).unwrap(), html);
+    assert_eq!(
+        std::fs::read_to_string(dir.path().join("a.html.bak")).unwrap(),
+        html
+    );
     assert!(!dir.path().join("b.html.bak").exists());
-    assert_eq!(std::fs::read_to_string(dir.path().join("c.txt")).unwrap(), "Hello there\n\nkeep");
-    assert_eq!(std::fs::read_to_string(dir.path().join("progress.json")).unwrap(), "{\"completed\":[]}");
+    assert_eq!(
+        std::fs::read_to_string(dir.path().join("c.txt")).unwrap(),
+        "Hello there\n\nkeep"
+    );
+    assert_eq!(
+        std::fs::read_to_string(dir.path().join("progress.json")).unwrap(),
+        "{\"completed\":[]}"
+    );
     // second run changes nothing; no backup requested
     assert_eq!(cleanup_only(dir.path(), &rules, false).unwrap(), 0);
     assert!(cleanup_only(&dir.path().join("missing"), &rules, false).is_err());

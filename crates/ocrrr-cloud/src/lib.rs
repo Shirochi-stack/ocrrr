@@ -17,7 +17,8 @@ pub use catalog::{cloud_models, is_cloud_model};
 pub use prompts::{DEFAULT_VISION_OCR_PROMPT, DEFAULT_VISION_OCR_USER_PROMPT};
 pub use providers::Endpoints;
 pub use text::{
-    annotation_to_html_blocks, html_escape, looks_like_pinyin_line, looks_like_romanization_line, plain_text_to_blocks,
+    annotation_to_html_blocks, html_escape, looks_like_pinyin_line, looks_like_romanization_line,
+    plain_text_to_blocks,
 };
 
 pub const GOOGLE_CLOUD_VISION_MODEL: &str = "google-cloud-vision";
@@ -62,7 +63,10 @@ pub fn provider_for(model: &str, base_url: &str) -> Provider {
 pub fn strip_local_prefix(model: &str) -> &str {
     let m = model.trim();
     for prefix in ["lmstudio/", "ollama/"] {
-        if m.len() >= prefix.len() && m.is_char_boundary(prefix.len()) && m[..prefix.len()].eq_ignore_ascii_case(prefix) {
+        if m.len() >= prefix.len()
+            && m.is_char_boundary(prefix.len())
+            && m[..prefix.len()].eq_ignore_ascii_case(prefix)
+        {
             return &m[prefix.len()..];
         }
     }
@@ -141,7 +145,11 @@ pub enum CloudError {
     /// An HTTP error status. `message` is the complete, clean text, e.g.
     /// `Gemini API error 400: API key not valid` (it already names the provider).
     #[error("{message}")]
-    Http { provider: String, status: u16, message: String },
+    Http {
+        provider: String,
+        status: u16,
+        message: String,
+    },
     #[error("{0}")]
     Other(String),
 }
@@ -149,8 +157,21 @@ pub enum CloudError {
 pub type Result<T> = std::result::Result<T, CloudError>;
 
 /// OCR one PNG/JPEG/WebP/GIF image with `model`. `on_stream` receives streamed text as it arrives.
-pub fn ocr_image(model: &str, image_bytes: &[u8], mime: &str, settings: &CloudSettings, on_stream: &dyn Fn(&str)) -> Result<CloudOutput> {
-    ocr_image_with(&Endpoints::default(), model, image_bytes, mime, settings, on_stream)
+pub fn ocr_image(
+    model: &str,
+    image_bytes: &[u8],
+    mime: &str,
+    settings: &CloudSettings,
+    on_stream: &dyn Fn(&str),
+) -> Result<CloudOutput> {
+    ocr_image_with(
+        &Endpoints::default(),
+        model,
+        image_bytes,
+        mime,
+        settings,
+        on_stream,
+    )
 }
 
 /// [`ocr_image`] with explicit fixed endpoints (used by the tests to target a local mock server).
@@ -180,23 +201,61 @@ pub fn ocr_image_with(
         }
         Provider::LmStudio | Provider::Ollama => {
             let key = if api_key.is_empty() {
-                if provider == Provider::LmStudio { "lmstudio" } else { "ollama" }
+                if provider == Provider::LmStudio {
+                    "lmstudio"
+                } else {
+                    "ollama"
+                }
             } else {
                 api_key
             };
             let url = openai_base_url(model, base_url);
-            providers::ocr_openai_compatible(&url, key, strip_local_prefix(model), image_bytes, mime, settings, on_stream)
+            providers::ocr_openai_compatible(
+                &url,
+                key,
+                strip_local_prefix(model),
+                image_bytes,
+                mime,
+                settings,
+                on_stream,
+            )
         }
         Provider::Gemini | Provider::Anthropic | Provider::OpenAiCompatible => {
             if api_key.is_empty() && needs_api_key(model, base_url) {
-                return Err(CloudError::Other(format!("API key is required for model '{model}'")));
+                return Err(CloudError::Other(format!(
+                    "API key is required for model '{model}'"
+                )));
             }
             match provider {
-                Provider::Gemini => providers::ocr_gemini(endpoints, api_key, model, image_bytes, mime, settings, on_stream),
-                Provider::Anthropic => providers::ocr_anthropic(endpoints, api_key, model, image_bytes, mime, settings, on_stream),
+                Provider::Gemini => providers::ocr_gemini(
+                    endpoints,
+                    api_key,
+                    model,
+                    image_bytes,
+                    mime,
+                    settings,
+                    on_stream,
+                ),
+                Provider::Anthropic => providers::ocr_anthropic(
+                    endpoints,
+                    api_key,
+                    model,
+                    image_bytes,
+                    mime,
+                    settings,
+                    on_stream,
+                ),
                 _ => {
                     let url = openai_base_url(model, base_url);
-                    providers::ocr_openai_compatible(&url, api_key, strip_local_prefix(model), image_bytes, mime, settings, on_stream)
+                    providers::ocr_openai_compatible(
+                        &url,
+                        api_key,
+                        strip_local_prefix(model),
+                        image_bytes,
+                        mime,
+                        settings,
+                        on_stream,
+                    )
                 }
             }
         }
@@ -220,9 +279,15 @@ fn is_local_url(url: &str) -> bool {
         || host.starts_with("127.")
         || host.starts_with("10.")
         || host.starts_with("192.168.")
-        || host.split('.').collect::<Vec<_>>().as_slice().windows(2).next().is_some_and(|w| {
-            w[0] == "172" && w[1].parse::<u8>().is_ok_and(|n| (16..=31).contains(&n))
-        })
+        || host
+            .split('.')
+            .collect::<Vec<_>>()
+            .as_slice()
+            .windows(2)
+            .next()
+            .is_some_and(|w| {
+                w[0] == "172" && w[1].parse::<u8>().is_ok_and(|n| (16..=31).contains(&n))
+            })
 }
 
 /// True when an API key (or, for Cloud Vision, a key / service-account file) must be supplied for
@@ -249,10 +314,14 @@ mod tests {
 
     #[test]
     fn prompts_match_python() {
-        assert!(DEFAULT_VISION_OCR_PROMPT.starts_with("Extract only the readable text that is physically present"));
-        assert!(DEFAULT_VISION_OCR_PROMPT.ends_with("unrelated content that is not visible in the image."));
+        assert!(DEFAULT_VISION_OCR_PROMPT
+            .starts_with("Extract only the readable text that is physically present"));
+        assert!(DEFAULT_VISION_OCR_PROMPT
+            .ends_with("unrelated content that is not visible in the image."));
         assert!(DEFAULT_VISION_OCR_USER_PROMPT.starts_with("OCR this image/chunk."));
-        assert!(DEFAULT_VISION_OCR_USER_PROMPT.ends_with("Do not translate or add any unrelated text."));
+        assert!(
+            DEFAULT_VISION_OCR_USER_PROMPT.ends_with("Do not translate or add any unrelated text.")
+        );
         assert!(!DEFAULT_VISION_OCR_PROMPT.contains("TODO"));
     }
 
@@ -260,7 +329,10 @@ mod tests {
     fn routing() {
         use Provider::*;
         assert_eq!(provider_for("google-cloud-vision", ""), GoogleCloudVision);
-        assert_eq!(provider_for("google-cloud-vision", "http://x"), GoogleCloudVision);
+        assert_eq!(
+            provider_for("google-cloud-vision", "http://x"),
+            GoogleCloudVision
+        );
         assert_eq!(provider_for("lmstudio/qwen2-vl-7b", ""), LmStudio);
         assert_eq!(provider_for("LMStudio/x", ""), LmStudio);
         assert_eq!(provider_for("ollama/llava", ""), Ollama);
@@ -268,9 +340,18 @@ mod tests {
         assert_eq!(provider_for("claude-sonnet-4-6", ""), Anthropic);
         assert_eq!(provider_for("gpt-5", ""), OpenAiCompatible);
         assert_eq!(provider_for("grok-4.3", ""), OpenAiCompatible);
-        assert_eq!(provider_for("gemini-2.5-flash", "https://openrouter.ai/api/v1"), OpenAiCompatible);
-        assert_eq!(provider_for("claude-opus-4-7", "http://proxy/v1"), OpenAiCompatible);
-        assert_eq!(provider_for("ollama/llava", "http://box:11434/v1"), OpenAiCompatible);
+        assert_eq!(
+            provider_for("gemini-2.5-flash", "https://openrouter.ai/api/v1"),
+            OpenAiCompatible
+        );
+        assert_eq!(
+            provider_for("claude-opus-4-7", "http://proxy/v1"),
+            OpenAiCompatible
+        );
+        assert_eq!(
+            provider_for("ollama/llava", "http://box:11434/v1"),
+            OpenAiCompatible
+        );
     }
 
     #[test]
@@ -279,9 +360,15 @@ mod tests {
         assert_eq!(openai_base_url("ollama/llava", ""), OLLAMA_BASE_URL);
         assert_eq!(openai_base_url("grok-4.3", ""), "https://api.x.ai/v1");
         assert_eq!(openai_base_url("gpt-5", ""), "https://api.openai.com/v1");
-        assert_eq!(openai_base_url("gpt-5", " http://h:1/v1/ "), "http://h:1/v1");
+        assert_eq!(
+            openai_base_url("gpt-5", " http://h:1/v1/ "),
+            "http://h:1/v1"
+        );
         assert_eq!(strip_local_prefix("lmstudio/qwen2-vl-7b"), "qwen2-vl-7b");
-        assert_eq!(strip_local_prefix("ollama/llama3.2-vision"), "llama3.2-vision");
+        assert_eq!(
+            strip_local_prefix("ollama/llama3.2-vision"),
+            "llama3.2-vision"
+        );
         assert_eq!(strip_local_prefix("gpt-5"), "gpt-5");
         assert_eq!(strip_local_prefix("é"), "é");
     }
@@ -303,9 +390,23 @@ mod tests {
 
     #[test]
     fn missing_key_errors_before_any_request() {
-        let e = ocr_image("gpt-5", b"x", "image/png", &CloudSettings::default(), &|_| {}).unwrap_err();
+        let e = ocr_image(
+            "gpt-5",
+            b"x",
+            "image/png",
+            &CloudSettings::default(),
+            &|_| {},
+        )
+        .unwrap_err();
         assert_eq!(e.to_string(), "API key is required for model 'gpt-5'");
-        let e = ocr_image("google-cloud-vision", b"x", "image/png", &CloudSettings::default(), &|_| {}).unwrap_err();
+        let e = ocr_image(
+            "google-cloud-vision",
+            b"x",
+            "image/png",
+            &CloudSettings::default(),
+            &|_| {},
+        )
+        .unwrap_err();
         assert!(e.to_string().contains("API key"));
     }
 }

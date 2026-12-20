@@ -1,4 +1,4 @@
-﻿//! Blocking HTTP plumbing (ureq + rustls/ring), SSE parsing and clean error messages.
+//! Blocking HTTP plumbing (ureq + rustls/ring), SSE parsing and clean error messages.
 
 use crate::{CloudError, Result};
 use serde_json::Value;
@@ -105,7 +105,12 @@ pub(crate) fn post_json(
 }
 
 /// POST an `application/x-www-form-urlencoded` body (OAuth token exchange).
-pub(crate) fn post_form(provider: &str, url: &str, form: &[(&str, &str)], timeout_secs: u64) -> Result<Response> {
+pub(crate) fn post_form(
+    provider: &str,
+    url: &str,
+    form: &[(&str, &str)],
+    timeout_secs: u64,
+) -> Result<Response> {
     install_crypto_provider();
     let agent: ureq::Agent = ureq::Agent::config_builder()
         .http_status_as_error(false)
@@ -129,7 +134,9 @@ fn wrap(resp: ureq::http::Response<ureq::Body>) -> Response {
 }
 
 fn nonempty_str(v: Option<&Value>) -> Option<String> {
-    v.and_then(Value::as_str).filter(|s| !s.is_empty()).map(str::to_string)
+    v.and_then(Value::as_str)
+        .filter(|s| !s.is_empty())
+        .map(str::to_string)
 }
 
 /// Port of `_response_error_message`: "<provider> API error <status>: <detail>" with the detail
@@ -140,7 +147,9 @@ pub fn error_message(provider: &str, status: u16, reason: &str, body: &str) -> S
         Ok(Value::Object(map)) => {
             let error = map.get("error").cloned().unwrap_or(Value::Object(map));
             match &error {
-                Value::Object(e) => nonempty_str(e.get("message")).or_else(|| nonempty_str(e.get("status"))).unwrap_or_default(),
+                Value::Object(e) => nonempty_str(e.get("message"))
+                    .or_else(|| nonempty_str(e.get("status")))
+                    .unwrap_or_default(),
                 Value::String(s) => s.clone(),
                 _ => String::new(),
             }
@@ -173,20 +182,48 @@ mod tests {
     #[test]
     fn error_message_variants() {
         assert_eq!(
-            error_message("Gemini", 400, "Bad Request", r#"{"error":{"message":"bad\nkey","status":"INVALID"}}"#),
+            error_message(
+                "Gemini",
+                400,
+                "Bad Request",
+                r#"{"error":{"message":"bad\nkey","status":"INVALID"}}"#
+            ),
             "Gemini API error 400: bad key"
         );
         assert_eq!(
-            error_message("Gemini", 403, "Forbidden", r#"{"error":{"status":"PERMISSION_DENIED"}}"#),
+            error_message(
+                "Gemini",
+                403,
+                "Forbidden",
+                r#"{"error":{"status":"PERMISSION_DENIED"}}"#
+            ),
             "Gemini API error 403: PERMISSION_DENIED"
         );
-        assert_eq!(error_message("X", 401, "Unauthorized", r#"{"error":"nope"}"#), "X API error 401: nope");
-        assert_eq!(error_message("X", 500, "Internal Server Error", "<html>oops</html>"), "X API error 500: <html>oops</html>");
-        assert_eq!(error_message("X", 502, "Bad Gateway", ""), "X API error 502: Bad Gateway");
-        assert_eq!(error_message("X", 429, "Too Many Requests", "{}"), "X API error 429: Too Many Requests");
-        assert_eq!(error_message("X", 400, "Bad Request", r#"{"message":"top level"}"#), "X API error 400: top level");
+        assert_eq!(
+            error_message("X", 401, "Unauthorized", r#"{"error":"nope"}"#),
+            "X API error 401: nope"
+        );
+        assert_eq!(
+            error_message("X", 500, "Internal Server Error", "<html>oops</html>"),
+            "X API error 500: <html>oops</html>"
+        );
+        assert_eq!(
+            error_message("X", 502, "Bad Gateway", ""),
+            "X API error 502: Bad Gateway"
+        );
+        assert_eq!(
+            error_message("X", 429, "Too Many Requests", "{}"),
+            "X API error 429: Too Many Requests"
+        );
+        assert_eq!(
+            error_message("X", 400, "Bad Request", r#"{"message":"top level"}"#),
+            "X API error 400: top level"
+        );
         let long = format!(r#"{{"error":{{"message":"{}"}}}}"#, "a".repeat(800));
-        assert_eq!(error_message("X", 400, "", &long).len(), "X API error 400: ".len() + 500);
+        assert_eq!(
+            error_message("X", 400, "", &long).len(),
+            "X API error 400: ".len() + 500
+        );
     }
 
     #[test]

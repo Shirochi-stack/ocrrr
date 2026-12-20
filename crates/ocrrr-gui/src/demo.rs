@@ -61,13 +61,19 @@ pub fn apply(app: &mut OcrrrApp) {
     app.settings.custom_models = vec!["my-vision-model".into()];
 
     for i in 1..=3u32 {
-        let body: String = SAMPLE_PARAGRAPHS.iter().map(|p| format!("<p>{p}</p>")).collect();
+        let body: String = SAMPLE_PARAGRAPHS
+            .iter()
+            .map(|p| format!("<p>{p}</p>"))
+            .collect();
         let html = format!(
             "<!DOCTYPE html>\n<html><head><meta charset=\"UTF-8\"><title>page_{i:03}</title></head>\n<body>{body}</body></html>"
         );
         let _ = std::fs::write(results.join(format!("page_{i:03}.html")), html);
     }
-    let _ = std::fs::write(results.join("progress.json"), r#"{"completed": ["page_001", "page_002", "page_003"]}"#);
+    let _ = std::fs::write(
+        results.join("progress.json"),
+        r#"{"completed": ["page_001", "page_002", "page_003"]}"#,
+    );
 
     app.push_log("Starting OCR of 6 image(s) with Auto (local)");
     app.push_log("Detected language: Korean (PP-OCRv5 Korean, installed)");
@@ -87,7 +93,13 @@ mod tests {
     #[test]
     fn demo_makes_inputs_and_results() {
         let ctx = eframe::egui::Context::default();
-        let app = OcrrrApp::new(&ctx, &crate::app::GuiOptions { demo: true, ..Default::default() });
+        let app = OcrrrApp::new(
+            &ctx,
+            &crate::app::GuiOptions {
+                demo: true,
+                ..Default::default()
+            },
+        );
         assert_eq!(app.inputs().len(), 6);
         assert!(Path::new(&app.inputs()[0]).exists());
         assert!(!app.log.is_empty());

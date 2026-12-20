@@ -23,7 +23,11 @@ pub fn load_progress(results_dir: &Path) -> BTreeSet<String> {
     value
         .get("completed")
         .and_then(|c| c.as_array())
-        .map(|a| a.iter().filter_map(|v| v.as_str().map(str::to_string)).collect())
+        .map(|a| {
+            a.iter()
+                .filter_map(|v| v.as_str().map(str::to_string))
+                .collect()
+        })
         .unwrap_or_default()
 }
 
@@ -58,15 +62,25 @@ mod tests {
         save_progress(dir.path(), "한국어").unwrap();
         save_progress(dir.path(), "a").unwrap();
         let set = load_progress(dir.path());
-        assert_eq!(set.iter().cloned().collect::<Vec<_>>(), vec!["a", "b", "한국어"]);
+        assert_eq!(
+            set.iter().cloned().collect::<Vec<_>>(),
+            vec!["a", "b", "한국어"]
+        );
         let text = std::fs::read_to_string(progress_path(dir.path())).unwrap();
-        assert_eq!(text, "{\n  \"completed\": [\n    \"a\",\n    \"b\",\n    \"한국어\"\n  ]\n}");
+        assert_eq!(
+            text,
+            "{\n  \"completed\": [\n    \"a\",\n    \"b\",\n    \"한국어\"\n  ]\n}"
+        );
     }
 
     #[test]
     fn reads_python_file_and_survives_garbage() {
         let dir = tempfile::tempdir().unwrap();
-        std::fs::write(progress_path(dir.path()), "{\n  \"completed\": [\n    \"x\"\n  ]\n}").unwrap();
+        std::fs::write(
+            progress_path(dir.path()),
+            "{\n  \"completed\": [\n    \"x\"\n  ]\n}",
+        )
+        .unwrap();
         assert!(load_progress(dir.path()).contains("x"));
         std::fs::write(progress_path(dir.path()), "not json").unwrap();
         assert!(load_progress(dir.path()).is_empty());
