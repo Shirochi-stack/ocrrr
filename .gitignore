@@ -1,35 +1,30 @@
-# Virtual environment
-venv/
-
-# Python
-__pycache__/
-*.pyc
-*.pyo
-
-# User config (contains secrets)
-config.json
-config.key
-
-# Output directories
-OCR Chunks/
-OCR results/
-OCR Results/
-debug_chunks/
-
-# Output files
-*.html
-*.txt
-!requirements.txt
-*.epub
-progress.json
-
-# PyInstaller
-build/
-dist/
-*.spec.bak
-
 # Rust
 target/
 *.apk
 
+# Claude Code worktrees
 .claude/
+
+# User config (contains secrets)
+config.json
+config.key
+settings.json
+settings.key
+
+# Output directories
+OCR Chunks/
+OCR Results/
+debug_chunks/
+progress.json
+
+# Local models
+models/
+
+# Android build output
+packaging/android/.gradle/
+packaging/android/build/
+packaging/android/app/build/
+packaging/android/app/src/main/jniLibs/
+packaging/android/local.properties
+*.keystore
+*.jks
