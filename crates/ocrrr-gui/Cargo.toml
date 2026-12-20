@@ -1,0 +1,23 @@
+[package]
+name = "ocrrr-gui"
+description = "ocrrr desktop and mobile GUI (egui / eframe)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+name = "ocrrr_gui"
+crate-type = ["rlib", "cdylib"]
+
+[[bin]]
+name = "ocrrr-gui"
+path = "src/main.rs"
+
+[dependencies]
+ocrrr-core.workspace = true
+ocrrr-models.workspace = true
+ocrrr-cloud.workspace = true
+anyhow.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+# eframe / egui and platform deps are added by the GUI implementation.

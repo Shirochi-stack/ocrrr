@@ -1,0 +1,17 @@
+[package]
+name = "ocrrr-cli"
+description = "ocrrr command line"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "ocrrr"
+path = "src/main.rs"
+
+[dependencies]
+ocrrr-core.workspace = true
+ocrrr-models.workspace = true
+ocrrr-cloud.workspace = true
+anyhow.workspace = true
+serde_json.workspace = true

@@ -1,0 +1,20 @@
+[package]
+name = "ocrrr-core"
+description = "ocrrr batch OCR pipeline: chunking, local/cloud engines, resume, output formats, EPUB, cleanup"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+ocrrr-engine.workspace = true
+ocrrr-models.workspace = true
+ocrrr-cloud.workspace = true
+anyhow.workspace = true
+thiserror.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+image.workspace = true
+regex.workspace = true
+dirs.workspace = true
+base64.workspace = true
+log.workspace = true

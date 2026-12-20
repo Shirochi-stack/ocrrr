@@ -27,3 +27,8 @@ progress.json
 build/
 dist/
 *.spec.bak
+
+# Rust
+target/
+*.apk
+

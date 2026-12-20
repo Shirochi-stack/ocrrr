@@ -1,0 +1,17 @@
+[package]
+name = "ocrrr-engine"
+description = "Local offline OCR: page cutting, text detection, CTC line recognition with ONNX Runtime"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+thiserror.workspace = true
+image.workspace = true
+regex.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+log.workspace = true
+# ort (ONNX Runtime) is added by the engine implementation, gated per target
+# (download-binaries on desktop, load-dynamic on Android / iOS).
