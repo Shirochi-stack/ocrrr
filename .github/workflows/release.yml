@@ -85,6 +85,13 @@ jobs:
         with:
           key: release-${{ matrix.target }}
 
+      - name: Link compiler-rt (macOS arm64)
+        # ONNX Runtime's static library calls __isPlatformVersionAtLeast (@available), which lives
+        # in clang's compiler-rt; rustc's link line does not pull it in by itself.
+        if: matrix.target == 'aarch64-apple-darwin'
+        shell: bash
+        run: echo "RUSTFLAGS=-C link-arg=$(clang --print-resource-dir)/lib/darwin/libclang_rt.osx.a" >> "$GITHUB_ENV"
+
       - name: Build (release)
         run: cargo build --release --target ${{ matrix.target }} -p ocrrr-cli -p ocrrr-gui
 
