@@ -399,12 +399,12 @@ fn local_engine_pages_are_joined() {
     }
     let s = setup(&[("tall.png", 120, 3000)]);
     let j = job(&s, |_| {});
-    let sum = run_job_with(&j, &no_cancel(), &|_| {}, &FakeLocal { opens: true }).unwrap();
+    let sum = run_job_with(&j, &no_cancel(), &|_| {}, &FakeLocal { opens: false }).unwrap();
     assert_eq!(sum.processed, 1);
     let html = std::fs::read_to_string(s.output.join("OCR Results").join("My Book").join("tall.html")).unwrap();
     // chunks that continue the previous paragraph are merged into one block
     assert_eq!(html.matches("<p>").count(), 1, "{html}");
-    let sum = run_job_with(&job(&s, |c| c.resume_processing = false), &no_cancel(), &|_| {}, &FakeLocal { opens: false }).unwrap();
+    let sum = run_job_with(&job(&s, |c| c.resume_processing = false), &no_cancel(), &|_| {}, &FakeLocal { opens: true }).unwrap();
     assert_eq!(sum.processed, 1);
     let html = std::fs::read_to_string(s.output.join("OCR Results").join("My Book").join("tall.html")).unwrap();
     assert!(html.matches("<p>").count() >= 3, "{html}");

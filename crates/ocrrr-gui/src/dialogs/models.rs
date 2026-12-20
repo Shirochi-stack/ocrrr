@@ -156,6 +156,7 @@ mod tests {
             characters: None,
             languages: vec![],
             size_hint: 8 << 20,
+            input_height: 48,
         });
         let downloads = BTreeMap::from([("repo/file.onnx".to_string(), (1024u64, Some(4096u64)))]);
         let busy = BTreeSet::new();

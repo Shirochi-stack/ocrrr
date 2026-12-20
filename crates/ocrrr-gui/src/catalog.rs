@@ -247,6 +247,7 @@ mod tests {
             characters: None,
             languages: vec![Language::Korean],
             size_hint: 13 * 1024 * 1024,
+            input_height: 48,
         }];
         c.installed.insert("ppocrv5-korean".into());
         let custom = vec!["my-model".to_string(), "hf:o/n".to_string(), "gpt-5".to_string()];
@@ -276,6 +277,7 @@ mod tests {
                 characters: None,
                 languages: vec![],
                 size_hint: 8 * 1024 * 1024,
+                input_height: 48,
             }],
             ..Default::default()
         };
