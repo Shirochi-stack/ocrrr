@@ -104,7 +104,7 @@ jobs:
           New-Item -ItemType Directory -Force "dist/$name" | Out-Null
           Copy-Item "$rel/ocrrr.exe", "$rel/ocrrr-gui.exe" "dist/$name/"
           # ONNX Runtime (and provider) DLLs, if the engine links dynamically on this target.
-          Get-ChildItem $rel -Filter *.dll -File | ForEach-Object { Copy-Item $_.FullName "dist/$name/" }
+          Get-ChildItem $rel -Filter *.dll -File | Where-Object Name -ne 'ocrrr_gui.dll' | ForEach-Object { Copy-Item $_.FullName "dist/$name/" }
           Copy-Item README.md, LICENSE "dist/$name/"
           Compress-Archive -Path "dist/$name" -DestinationPath "dist/$name.zip"
           Remove-Item -Recurse -Force "dist/$name"
