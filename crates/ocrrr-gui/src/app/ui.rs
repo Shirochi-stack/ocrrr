@@ -43,6 +43,13 @@ impl OcrrrApp {
     pub(super) fn layout(&mut self, ui: &mut Ui) {
         let ctx = ui.ctx().clone();
         let wide = ctx.content_rect().width() >= WIDE_LAYOUT_MIN;
+        if self.touch {
+            // keep clear of the status bar / gesture bar (the surface is edge-to-edge)
+            let (top, bottom) = platform::system_insets_px();
+            let ppp = ctx.pixels_per_point().max(0.5);
+            egui::Panel::top("inset-top").frame(egui::Frame::NONE).exact_size(top / ppp).show_separator_line(false).show(ui, |_| {});
+            egui::Panel::bottom("inset-bottom").frame(egui::Frame::NONE).exact_size(bottom / ppp).show_separator_line(false).show(ui, |_| {});
+        }
         egui::Panel::top("toolbar").show(ui, |ui| self.toolbar(ui, &ctx));
         egui::Panel::bottom("runbar").show(ui, |ui| self.run_bar(ui, &ctx));
         if wide {
@@ -242,7 +249,7 @@ impl OcrrrApp {
         labeled(ui, "Output folder:", if browse { 80.0 } else { 0.0 }, |ui, w| {
             ui.add(
                 egui::TextEdit::singleline(&mut self.settings.output_dir)
-                    .hint_text("Blank = current folder")
+                    .hint_text(if cfg!(target_os = "android") { "Blank = app folder (Android/data/.../files/ocrrr)" } else { "Blank = current folder" })
                     .desired_width(w),
             );
             if browse && ui.button("Browse").clicked() {

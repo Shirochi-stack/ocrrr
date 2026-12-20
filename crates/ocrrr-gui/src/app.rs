@@ -48,6 +48,17 @@ pub struct GuiOptions {
     pub dark: Option<bool>,
     /// Read and write the settings files. Off in tests, demo and screenshot runs.
     pub persist: bool,
+    /// Debug hook (Android ocrrr_autorun.json): add these inputs and start a job at the first frame.
+    pub autorun: Option<Autorun>,
+}
+
+/// What the autorun hook does (see ndroid_main): inputs, optional output folder / job name.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Autorun {
+    pub inputs: Vec<String>,
+    pub output_dir: String,
+    pub job_name: String,
 }
 
 /// Window state that is not part of `AppSettings` (kept in `gui.json` beside it).
@@ -131,6 +142,7 @@ pub struct OcrrrApp {
     screenshot: Option<ScreenshotState>,
     fonts_installed: bool,
     touch: bool,
+    autorun: Option<Autorun>,
 }
 
 impl OcrrrApp {
@@ -184,6 +196,7 @@ impl OcrrrApp {
             screenshot: opts.screenshot.clone().map(|path| ScreenshotState { path, frames: 0, requested: false }),
             fonts_installed: false,
             touch: cfg!(target_os = "android"),
+            autorun: opts.autorun.clone(),
         };
         if let Some(d) = opts.dark {
             app.settings.dark_mode = d;
@@ -288,6 +301,17 @@ impl OcrrrApp {
         if self.applied_dark != Some(self.settings.dark_mode) {
             self.applied_dark = Some(self.settings.dark_mode);
             ctx.set_visuals(if self.settings.dark_mode { egui::Visuals::dark() } else { egui::Visuals::light() });
+        }
+        if let Some(a) = self.autorun.take() {
+            self.add_paths(a.inputs.iter().map(PathBuf::from).collect());
+            if !a.output_dir.is_empty() {
+                self.settings.output_dir = a.output_dir;
+            }
+            if !a.job_name.is_empty() {
+                self.settings.job_name = a.job_name;
+            }
+            self.push_log("autorun: starting");
+            self.start_job(ctx);
         }
         self.poll_messages(ctx);
         let dropped: Vec<PathBuf> = ctx.input(|i| i.raw.dropped_files.iter().map(|f| f.path().to_path_buf()).collect());
@@ -507,7 +531,7 @@ impl OcrrrApp {
             return;
         }
         let out = self.output_dir();
-        if !self.settings.output_dir.trim().is_empty() {
+        if !self.settings.output_dir.trim().is_empty() || std::env::var_os("OCRRR_DEFAULT_OUTPUT").is_some() {
             if let Err(e) = std::fs::create_dir_all(&out) {
                 self.modals.push(Modal::Error { title: "Output folder".into(), text: format!("Could not create {}: {e}", out.display()) });
                 return;
