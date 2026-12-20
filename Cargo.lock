@@ -2538,6 +2538,7 @@ dependencies = [
  "log",
  "ocrrr-cloud",
  "ocrrr-core",
+ "ocrrr-engine",
  "ocrrr-models",
  "opener",
  "regex",

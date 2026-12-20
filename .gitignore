@@ -32,3 +32,4 @@ dist/
 target/
 *.apk
 
+.claude/
