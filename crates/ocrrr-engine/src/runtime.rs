@@ -22,7 +22,21 @@ fn default_dylib() -> std::path::PathBuf {
         return p.into();
     }
     if cfg!(target_os = "macos") {
-        "libonnxruntime.dylib".into()
+        // Intel Macs: Microsoft ships no x86_64 macOS build any more, so look next to the
+        // executable (or in the .app's Frameworks), then in Homebrew's prefix
+        // (`brew install onnxruntime`), else let dlopen search.
+        let mut candidates = Vec::new();
+        if let Some(dir) = std::env::current_exe().ok().and_then(|e| e.parent().map(Path::to_path_buf)) {
+            candidates.push(dir.join("libonnxruntime.dylib"));
+            candidates.push(dir.join("../Frameworks/libonnxruntime.dylib"));
+        }
+        candidates.push("/usr/local/lib/libonnxruntime.dylib".into());
+        candidates.push("/usr/local/opt/onnxruntime/lib/libonnxruntime.dylib".into());
+        candidates.push("/opt/homebrew/lib/libonnxruntime.dylib".into());
+        candidates
+            .into_iter()
+            .find(|p| p.is_file())
+            .unwrap_or_else(|| "libonnxruntime.dylib".into())
     } else if cfg!(target_os = "ios") {
         "onnxruntime.framework/onnxruntime".into()
     } else {

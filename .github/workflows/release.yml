@@ -16,6 +16,8 @@ permissions:
 
 env:
   CARGO_TERM_COLOR: always
+  # ONNX Runtime's prebuilt macOS static library targets macOS 13.4
+  MACOSX_DEPLOYMENT_TARGET: "13.4"
   NDK_VERSION: "28.2.13676358"
 
 jobs:

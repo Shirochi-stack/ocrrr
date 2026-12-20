@@ -130,9 +130,9 @@ version you download.
 | Platform | File | Notes |
 |---|---|---|
 | Windows x64 | `ocrrr-2.0.0-windows-x64.zip` | Unzip anywhere. Contains `ocrrr.exe` (CLI), `ocrrr-gui.exe` (GUI) and any DLLs; keep them together. |
-| macOS Apple Silicon | `ocrrr-2.0.0-macos-arm64.tar.gz` (CLI + GUI binaries), `ocrrr-2.0.0-macos-arm64-app.zip` (`ocrrr.app`) | Unsigned and not notarized, see below. |
-| macOS Intel | `ocrrr-2.0.0-macos-x64.tar.gz`, `ocrrr-2.0.0-macos-x64-app.zip` | Cross-compiled and untested; this build is marked optional in CI and may be missing from a release. |
-| Linux x64 | `ocrrr-2.0.0-linux-x64.tar.gz` | Built on Ubuntu 22.04 (glibc 2.35). Needs runtime libraries, see below. |
+| macOS Apple Silicon | `ocrrr-2.0.0-macos-arm64.tar.gz` (CLI + GUI binaries), `ocrrr-2.0.0-macos-arm64-app.zip` (`ocrrr.app`) | Unsigned and not notarized, see below. Needs macOS 13.4 or newer. |
+| macOS Intel | `ocrrr-2.0.0-macos-x64.tar.gz`, `ocrrr-2.0.0-macos-x64-app.zip` | Cross-compiled, untested on hardware. Microsoft no longer ships ONNX Runtime for Intel Macs, so local OCR needs `brew install onnxruntime` (or `libonnxruntime.dylib` next to the binary, or `ORT_DYLIB_PATH`); cloud models work without it. |
+| Linux x64 | `ocrrr-2.0.0-linux-x64.tar.gz` | Built on Ubuntu 24.04 (needs glibc 2.38 or newer, e.g. Ubuntu 24.04+, Debian 13, Fedora 39+). Needs runtime libraries, see below. |
 | Android (arm64) | `ocrrr-2.0.0-android-arm64.apk` | Sideload. Not store-signed. |
 | Android (x86_64, emulator) | `ocrrr-2.0.0-android-x86_64.apk` | For emulators; optional in CI. |
 | iOS | `ocrrr-2.0.0-ios-arm64-unsigned.ipa` (best effort) | Not a usable app, see below. |
