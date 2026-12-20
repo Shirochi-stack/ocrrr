@@ -2535,6 +2535,7 @@ dependencies = [
  "anyhow",
  "eframe",
  "image",
+ "jni",
  "log",
  "ocrrr-cloud",
  "ocrrr-core",

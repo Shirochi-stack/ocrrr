@@ -117,12 +117,25 @@ fn android_main(app: winit::platform::android::activity::AndroidApp) {
     if let Err(e) = ocrrr_engine::init_runtime(Some(std::path::Path::new("libonnxruntime.so"))) {
         log::error!("ONNX Runtime could not be loaded: {e}");
     }
+    platform::set_android_app(app.clone());
+    let mut autorun = None;
     if let Some(dir) = app.external_data_path() {
+        let _ = std::fs::create_dir_all(dir.join("Pictures"));
         std::env::set_var("OCRRR_EXTERNAL_DIR", dir.join("Pictures"));
         std::env::set_var("OCRRR_DEFAULT_OUTPUT", dir.join("ocrrr"));
+        // Debug hook: <external files dir>/ocrrr_autorun.json = {"inputs":["/sdcard/..."],"output_dir":"","job_name":""}
+        // starts a job at launch (once: the file is removed). Harmless when the file does not exist.
+        let flag = dir.join("ocrrr_autorun.json");
+        if let Ok(text) = std::fs::read_to_string(&flag) {
+            let _ = std::fs::remove_file(&flag);
+            match serde_json::from_str::<app::Autorun>(&text) {
+                Ok(a) => autorun = Some(a),
+                Err(e) => log::error!("ocrrr_autorun.json: {e}"),
+            }
+        }
     }
 
-    let opts = GuiOptions { persist: true, ..Default::default() };
+    let opts = GuiOptions { persist: true, autorun, ..Default::default() };
     let viewport = eframe::egui::ViewportBuilder::default().with_title("ocrrr");
     let options = eframe::NativeOptions { viewport, android_app: Some(app), ..Default::default() };
     if let Err(e) = eframe::run_native("ocrrr", options, Box::new(move |cc| Ok(Box::new(OcrrrApp::new(&cc.egui_ctx, &opts))))) {
