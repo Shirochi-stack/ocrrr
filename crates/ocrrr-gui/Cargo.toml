@@ -24,9 +24,8 @@ serde_json.workspace = true
 image.workspace = true
 regex.workspace = true
 log.workspace = true
-eframe = { version = "0.38", default-features = false, features = ["glow", "default_fonts"] }
 
-[target.'cfg(not(target_os = "android"))'.dependencies]
+[target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
 eframe = { version = "0.38", default-features = false, features = ["glow", "default_fonts", "wayland", "x11"] }
 rfd = "0.18"
 opener = "0.9"
@@ -37,3 +36,6 @@ android_logger = "0.15"
 jni = "0.22"
 # same winit as eframe (0.30), for the `AndroidApp` type of `android_main`
 winit = { version = "0.30", default-features = false, features = ["android-native-activity"] }
+
+[target.'cfg(target_os = "ios")'.dependencies]
+eframe = { version = "0.38", default-features = false, features = ["wgpu", "default_fonts"] }

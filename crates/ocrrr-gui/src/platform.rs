@@ -4,9 +4,9 @@
 use std::path::{Path, PathBuf};
 
 /// True when native file dialogs exist.
-pub const HAS_DIALOGS: bool = cfg!(not(target_os = "android"));
+pub const HAS_DIALOGS: bool = cfg!(not(any(target_os = "android", target_os = "ios")));
 
-#[cfg(not(target_os = "android"))]
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
 mod imp {
     use super::*;
 
@@ -45,7 +45,7 @@ mod imp {
     }
 }
 
-#[cfg(target_os = "android")]
+#[cfg(any(target_os = "android", target_os = "ios"))]
 mod imp {
     use super::*;
 
@@ -62,7 +62,7 @@ mod imp {
         None
     }
     pub fn open(_path: &Path) -> Result<(), String> {
-        Err("Opening files is not supported on Android: use a file manager.".into())
+        Err("Opening files is not supported on mobile: use a file manager.".into())
     }
 }
 
