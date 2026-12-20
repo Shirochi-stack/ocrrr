@@ -26,7 +26,10 @@ fn default_dylib() -> std::path::PathBuf {
         // executable (or in the .app's Frameworks), then in Homebrew's prefix
         // (`brew install onnxruntime`), else let dlopen search.
         let mut candidates = Vec::new();
-        if let Some(dir) = std::env::current_exe().ok().and_then(|e| e.parent().map(Path::to_path_buf)) {
+        if let Some(dir) = std::env::current_exe()
+            .ok()
+            .and_then(|e| e.parent().map(Path::to_path_buf))
+        {
             candidates.push(dir.join("libonnxruntime.dylib"));
             candidates.push(dir.join("../Frameworks/libonnxruntime.dylib"));
         }
